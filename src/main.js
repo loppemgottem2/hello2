@@ -19,7 +19,7 @@ const AIR = { clear: [0.016, [0.5, 0.55, 0.52]], foggy: [0.082, [0.85, 0.95, 0.9
 const Q = new URLSearchParams(location.search + '&' + location.hash.slice(1));
 
 const canvas = $('view'); let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'This browser could not start WebGL, which the game needs.'; throw e; }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'This browser could not start WebGL, which the game needs.'; $('menu').hidden = true; $('loading').hidden = false; throw e; }
 renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true;
 const cam = new THREE.PerspectiveCamera(74, 1, 0.04, 90), post = new Post(renderer), input = new Input(canvas), audio = new Audio();
 let g = null, scale = Q.has('lowres') ? 0.5 : 1, mode = 'menu', hud, bestDpr = Math.min(devicePixelRatio || 1, matchMedia('(pointer:coarse)').matches ? 1.25 : 1.5);
@@ -148,6 +148,9 @@ let env; function envMap() { if (env) return env; const p = new THREE.PMREMGener
 // ---- screens ----
 const show = (id) => { for (const s of ['menu', 'pause', 'end', 'loading']) $(s).hidden = s !== id; $('hud').classList.toggle('off', id !== null && id !== 'pause'); };
 async function begin(seed) {
+  try { await load(seed); } catch (e) { console.error(e); mode = 'menu'; input.active = false; show('loading'); $('load').textContent = 'The facility would not load. Close the game and open it again.'; }
+}
+async function load(seed) {
   audio.start(); show('loading'); mode = 'loading'; $('load').textContent = 'The doors are rusting shut behind you'; await new Promise((r) => setTimeout(r, 60)); if (!mats.rust) buildMaterials(Math.min(8, renderer.capabilities.getMaxAnisotropy())); if (g) { g.dispose(); g = null; } if (!hud) hud = new Hud((k) => g?.useItem(k)); $('log').innerHTML = ''; hud.select(null); $('note').hidden = true; hud.bar.lv = hud.bar.film = 1;
   await new Promise((r) => setTimeout(r, 20)); const n = new Game(seed); g = n; resize(); hud.inv(g.items); try { await Promise.race([renderer.compileAsync(g.scene, cam), new Promise((r) => setTimeout(r, 6000))]); } catch { /* compiles on first draw instead */ } post.render(g.scene, cam); post.u.black.value = 0; for (const k of ['hurt', 'low', 'blurry', 'warp', 'under', 'sick', 'mind']) post.u[k].value = 0; window.__game = g; show(null); play(); g.s.log('Find it. It is folded up somewhere in here.'); setTimeout(() => g?.s.log('You will need the handcuffs somebody left behind'), 5000);
 }
