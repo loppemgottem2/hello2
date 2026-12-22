@@ -1,0 +1,11 @@
+{
+  "appId": "com.ridthething.app",
+  "appName": "Rid the Thing",
+  "webDir": "www",
+  "backgroundColor": "#0b0a09",
+  "server": {
+    "url": "https://loppemgottem2.github.io/hello2/",
+    "androidScheme": "https",
+    "errorPath": "index.html"
+  }
+}

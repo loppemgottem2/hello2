@@ -11,6 +11,7 @@ export class Input {
       if (e.code === 'Tab') { this.cursor = !this.cursor; if (this.cursor) document.exitPointerLock?.(); else this.lock(); fire('cursor', this.cursor); } if (/^Digit[1-9]$/.test(e.code)) fire('slot', +e.code[5] - 1);
     });
     addEventListener('keyup', (e) => { this.k[e.code] = false; }); addEventListener('blur', () => { this.k = {}; this.use = this.press = false; if (this.active) fire('pause'); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.active) fire('pause'); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (!this.active) return; if (document.pointerLockElement === canvas) this.look(e.movementX, e.movementY, 0.0021); else if (this.drag && !this.touch) { this.drag.m += Math.abs(e.movementX) + Math.abs(e.movementY); this.look(e.movementX, e.movementY, 0.004); } });
     canvas.addEventListener('mousedown', (e) => { if (!this.active || this.touch) return; if (document.pointerLockElement === canvas) { if (e.button === 0) fire('hit'); if (e.button === 2) this.press = true; } else if (this.lockOk && e.button === 0) { this.cursor = false; fire('cursor', false); this.lock(true); this.drag = { m: 0, t: performance.now() }; } else if (e.button === 2) this.press = true; else this.drag = { m: 0, t: performance.now() }; });

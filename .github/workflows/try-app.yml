@@ -1,0 +1,31 @@
+name: Try the app on an emulator
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['android/**', '.github/workflows/try-app.yml', 'tools/try-app.sh']
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - run: npm ci && npm run app
+      - run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          script: bash tools/try-app.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: try, path: try/ }

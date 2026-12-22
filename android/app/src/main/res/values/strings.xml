@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Rid the Thing</string>
+    <string name="title_activity_main">Rid the Thing</string>
+    <string name="package_name">com.ridthething.app</string>
+    <string name="custom_url_scheme">com.ridthething.app</string>
+</resources>

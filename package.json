@@ -7,10 +7,16 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "node tools/test-layout.mjs",
-    "test:play": "node tools/test-play.mjs"
+    "test:play": "node tools/test-play.mjs",
+    "app": "npm run build && mkdir -p www && cp index.html www/ && cap sync android"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.1.2",
     "esbuild": "^0.28.2",
     "three": "^0.188.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
   }
 }
