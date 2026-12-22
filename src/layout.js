@@ -11,7 +11,7 @@ export const DOOR_H = 2.4;
 export const STEPS = 18;
 export const RISE = H / STEPS;
 export const TREAD = 0.3;
-export const WATER_Y = -0.35;
+export const WATER_Y = -0.02;    // the shaft is full to the brim
 export const POOL_BOTTOM = -17;
 
 const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // side 0:x0 1:x1 2:z0 3:z1
@@ -180,10 +180,10 @@ function attempt(rng) {
   const stairs = [];
   const mkStairs = (room, fn) => {
     const st = { room, steps: [] };
-    let bad = 0;
+    let bad = 0; const worn = rng.chance(0.45); // most flights are still whole
     for (let i = 0; i < STEPS; i++) {
-      const weak = i > 2 && i < STEPS - 1 && bad < 2 && rng.chance(0.3);
-      const gone = !weak && i > 3 && i < STEPS - 2 && bad < 1 && rng.chance(0.1);
+      const weak = worn && i > 2 && i < STEPS - 1 && bad < 2 && rng.chance(0.3);
+      const gone = worn && !weak && i > 3 && i < STEPS - 2 && bad < 1 && rng.chance(0.1);
       bad = weak || gone ? bad + 1 : 0;
       st.steps.push({ ...fn(i), y: (i + 1) * RISE, weak, gone });
     }
@@ -224,7 +224,7 @@ function attempt(rng) {
 
   // Air quality per zone.
   for (const r of rooms) {
-    const mk = () => rng.weighted({ clear: 40, foggy: 12, steamy: 11, dusty: 16, smog: 8, pollen: 7, gas: 6 });
+    const mk = () => rng.weighted({ clear: 46, foggy: 12, steamy: 9, dusty: 16, smog: 7, pollen: 6, gas: 1.4 });
     r.air = [mk(), mk()];
     if (r.dbl) r.air = [rng.pick(['clear', 'clear', 'foggy']), 'clear'];
     if (r.id === spawn.id) r.air[0] = 'clear';

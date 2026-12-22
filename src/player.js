@@ -1,11 +1,12 @@
 // First-person controller and the body you can see when you look down.
 import * as THREE from 'three';
-import { mats } from './textures.js';
+import { mats, nearMat } from './textures.js';
 import { WATER_Y, H } from './layout.js';
 import { clamp, damp, lerp, rnd } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const STAND = 1.64, CROUCH = 0.92;
+export function nearify(o) { o.traverse((m) => { if (m.isMesh) { m.material = nearMat(m.material); m.frustumCulled = false; } }); return o; }
 
 export class Player {
   constructor(world, cam, surv, audio) {
@@ -106,7 +107,7 @@ export class Player {
     if (this.inPool && !this.wasIn && p.y + 1.15 < WATER_Y) { this.wasIn = true; this.a.splash(clamp(-v.y / 6, 0.4, 1)); v.y *= 0.35; this.onWater?.(); } else if (p.y > WATER_Y - 0.9) this.wasIn = false;
   }
   land(h) {
-    if (this.inPool && this.pos.y < -2) return;
+    if (this.inPool && this.pos.y < -2) return; this.onLand?.(h);
     if (h > 0.5) { this.a.step(this.surface, 2); this.eye -= Math.min(0.55, h * 0.16); }
     if (h > 2.1) {
       const d = (h - 1.9) * 13, b = (h - 1.8) * 19; this.s.hurt(d, 'a fall'); this.s.add('bones', b, true); this.a.grunt(1); this.a.burst({ f: 900, dur: 0.06, vol: 0.5 }); this.knock(1.2);
@@ -161,7 +162,7 @@ class Body {
     torso.scale(1.08, 1, 0.68); { const p = torso.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)); p.setZ(i, p.getZ(i) + 0.008 * Math.sin(y * 34 + a * 3)); } torso.computeVertexNormals(); rep(torso, 4, 3); }
     this.torso = mesh(torso, mats.shirt); g.add(this.torso);
     const col = mesh(new THREE.TorusGeometry(0.066, 0.014, 8, 20), mats.shirt); col.rotation.x = Math.PI / 2; col.position.y = 0.585; this.torso.add(col);
-    for (let i = 0; i < 5; i++) { const b = mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.005, 8), mats.black); b.rotation.x = Math.PI / 2; b.position.set(0, 0.1 + i * 0.1, -0.122 - (i > 2 ? 0.012 : 0)); this.torso.add(b); }
+    this.buttons = new THREE.Group(); this.torso.add(this.buttons); for (let i = 0; i < 5; i++) { const b = mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.005, 8), mats.black); b.rotation.x = Math.PI / 2; b.position.set(0, 0.1 + i * 0.1, -0.122 - (i > 2 ? 0.012 : 0)); this.buttons.add(b); }
     const belt = mesh(new THREE.CylinderGeometry(0.172, 0.172, 0.045, 24, 1, true), mats.black); belt.scale.set(1.07, 1, 0.72); this.torso.add(belt); const bk = mesh(new THREE.BoxGeometry(0.05, 0.036, 0.012), mats.steel); bk.position.z = -0.125; this.torso.add(bk);
     this.hips = mesh(rep(new THREE.SphereGeometry(0.17, 16, 10), 3, 2), mats.jeans); this.hips.scale.set(1.04, 0.72, 0.74); g.add(this.hips);
     this.legs = [-1, 1].map((s) => {
@@ -174,13 +175,13 @@ class Body {
     // flashlight
     const f = (this.torch = new THREE.Group()), cy = (r0, r1, l, z, m) => { const q = mesh(new THREE.CylinderGeometry(r0, r1, l, 20), m); q.rotation.x = Math.PI / 2; q.position.z = z; f.add(q); return q; };
     cy(0.0175, 0.0175, 0.15, 0, mats.black); for (let i = 0; i < 9; i++) cy(0.0187, 0.0187, 0.004, 0.055 - i * 0.012, mats.rubber); cy(0.0185, 0.0185, 0.012, 0.079, mats.steel); cy(0.0175, 0.03, 0.035, -0.09, mats.black); cy(0.031, 0.031, 0.03, -0.12, mats.black); cy(0.0325, 0.0325, 0.005, -0.134, mats.steel);
-    this.lens = mesh(new THREE.CircleGeometry(0.027, 20), new THREE.MeshBasicMaterial({ color: 0x222222 })); this.lens.position.z = -0.1355; this.lens.rotation.y = Math.PI; f.add(this.lens); const sw = mesh(new THREE.BoxGeometry(0.01, 0.006, 0.022), mats.red); sw.position.set(0, 0.019, -0.045); f.add(sw); this.arms.add(f);
-    this.torchOut = 0; pl.w.scene.add(g, this.arms);
+    this.lens = mesh(new THREE.CircleGeometry(0.027, 20), new THREE.MeshBasicMaterial({ color: 0x222222 }));  this.lens.position.z = -0.1355; this.lens.rotation.y = Math.PI; f.add(this.lens); const sw = mesh(new THREE.BoxGeometry(0.01, 0.006, 0.022), mats.red); sw.position.set(0, 0.019, -0.045); f.add(sw); this.arms.add(f);
+    this.wrench = new THREE.Group(); this.L.hand.add(this.wrench); this.wrench.visible = false; nearify(this.arms); this.torchOut = 0; this.pull = 0; this.reach = 1; pl.w.scene.add(g, this.arms);
   }
   play(type, dur) { this.act = { type, t: 0, dur }; }
   update(dt) {
     const p = this.p, g = this.g, k = p.eye / STAND, swim = p.swim, ph = p.bob, w = Math.min(1, p.walk / 2.2), back = 0.13 + 0.05 * Math.max(0, -p.pitch);
-    g.position.set(p.pos.x + Math.sin(p.yaw) * back, p.eyePos.y - p.eye, p.pos.z + Math.cos(p.yaw) * back); g.rotation.y = p.yaw; g.visible = p.tumble <= 0.05;
+    g.position.set(p.pos.x + Math.sin(p.yaw) * back, p.eyePos.y - p.eye, p.pos.z + Math.cos(p.yaw) * back); g.rotation.y = p.yaw; g.visible = p.tumble <= 0.05; this.buttons.visible = !p.crouch && k > 0.93 && !swim;
     let hip = Math.max(0.42, 0.9 * lerp(0.42, 1, clamp((k - 0.55) / 0.45))), lean = (1 - k) * 0.7 + (p.running ? 0.12 : 0) + (swim ? 1.1 : 0);
     const hz = swim ? 0.66 : 0; if (swim) hip = p.eye - 0.56; this.torso.position.set(0, hip, hz); this.torso.rotation.x = -lean; this.hips.position.set(0, hip - 0.02, hz);
     for (const l of this.legs) {
@@ -192,6 +193,8 @@ class Body {
     // arms live in a frame at the eye that only half follows the pitch
     const ar = this.arms; ar.position.copy(p.eyePos); ar.rotation.set(0, p.yaw, 0); ar.visible = p.tumble <= 0.05;
     const pq = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch, 0, 0)), cam = (x, y, z) => V(x, y, z).applyQuaternion(pq), E = (x, y, z) => pq.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'))), Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+    // How much room is there in front of the hands? Pull them in before they reach a wall.
+    { const o = p.eyePos, f = p.fwd, h0 = p.w.ray(o, f, 0.95), tip = cam(0.225, -0.2, -0.52).applyAxisAngle(V(0, 1, 0), p.yaw), l = tip.length(), h1 = p.w.ray(o, tip.divideScalar(l), l + 0.06), low = cam(0.1, -0.24, -0.4).applyAxisAngle(V(0, 1, 0), p.yaw), l2 = low.length(), h2 = p.w.ray(o, low.divideScalar(l2), l2 + 0.05); const need = Math.max(h0 ? 0.56 - h0.t : 0, h1 ? l + 0.06 - h1.t : 0, h2 ? l2 + 0.05 - h2.t : 0); this.pull = damp(this.pull, clamp(need, 0, 0.34), need > this.pull ? 26 : 8, dt); this.reach = h0 ? h0.t : 1; }
     if (this.act) { this.act.t += dt / this.act.dur; if (this.act.t >= 1) this.act = null; }
     const act = this.act, hold = p.torchHeld;
     this.torchOut = damp(this.torchOut, hold ? 1 : 0, 9, dt);
@@ -201,17 +204,17 @@ class Body {
       if (p.running) t.y += 0.06;
       if (swim) { const st = Math.sin((p.stroke || 0) * 2.4); t = cam(s * (0.2 + 0.2 * Math.max(0, st)), -0.16, -0.42 - 0.1 * -st); q = E(0.1, -s * 0.2 - s * 0.6 * Math.max(0, st), s * 0.7); c = 0.12; }
       if (p.onLad) { t = cam(s * 0.2, 0.02 + 0.16 * Math.sin(p.pos.y * 5 + o), -0.36); q = E(0.3, 0, 0); c = 0.9; }
-      if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; t = cam(0.235 + bx, y + by, -0.27); q = E(0.16, 0.42, 1.25); c = 0.8; sp = 26; }
+      if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; const u = this.pull; t = cam(0.235 + bx - u * 0.1, y + by - u * 0.22, -0.27 + u * 0.78); q = E(0.16 + u * 1.3, 0.42, 1.25); c = 0.8; sp = 26; }
       if (act && (act.hand === s || (!act.hand && s < 0) || act.type === 'cuff')) {
         const e = Math.sin(Math.min(1, act.t) * Math.PI);
-        if (act.type === 'hit') { t = cam(s * lerp(0.26, 0.04, e), lerp(-0.3, -0.07, e), lerp(-0.2, -0.56, e)); q = E(0.1, 0, s * 0.3); c = 1; sp = 40; }
-        if (act.type === 'grab') { t = cam(s * lerp(0.24, 0.05, e), lerp(-0.32, -0.16, e), lerp(-0.22, -0.5, e)); q = E(-0.2, 0, s * 0.5); c = 0.15 + 0.7 * act.t; sp = 22; }
+        if (act.type === 'hit') { t = cam(s * lerp(0.26, 0.04, e), lerp(-0.3, -0.07, e), lerp(-0.2, -Math.min(0.56, Math.max(0.24, this.reach - 0.09)), e)); q = E(0.1, 0, s * 0.3); c = 1; sp = 40; }
+        if (act.type === 'grab') { t = cam(s * lerp(0.24, 0.05, e), lerp(-0.32, -0.16, e), lerp(-0.22, -Math.min(0.5, Math.max(0.24, this.reach - 0.1)), e)); q = E(-0.2, 0, s * 0.5); c = 0.15 + 0.7 * act.t; sp = 22; }
         if (act.type === 'eat') { t = cam(s * lerp(0.2, 0.03, e), lerp(-0.34, -0.13, e), lerp(-0.36, -0.19, e)); q = E(0.6, -s * 0.8, s * 1.2); c = 0.75; sp = 18; }
         if (act.type === 'cuff') { t = cam(s * lerp(0.2, 0.07, e), lerp(-0.26, -0.1, e), lerp(-0.3, -0.52, e)); q = E(0.1, -s * 0.2, s * 0.8); c = 0.7; sp = 22; }
       }
       if (p.pressing && s < 0) { t = cam(-0.09, -0.1 + Math.sin(p.s.time * 9) * 0.002, -Math.min(0.55, p.pressDist - 0.12)); q = E(1.15, 0, 0); c = 0.08; sp = 16; }
       arm.solve(sh, t, q, c, dt, sp);
     }
-    const f = this.torch; f.visible = this.torchOut > 0.05; const hp = this.R.hand; f.position.copy(hp.position).add(V(-0.012, 0.012, -0.05).applyQuaternion(pq)); f.quaternion.copy(E(0.05, 0.05, 0));
+    const f = this.torch; f.visible = this.torchOut > 0.05; const hp = this.R.hand; f.position.copy(hp.position).add(V(-0.012, 0.012, -0.05).applyQuaternion(pq)); f.quaternion.copy(E(0.05 + this.pull * 1.5, 0.05, 0)); this.wrench.visible = !!this.hasWrench && act?.type === 'hit';
   }
 }

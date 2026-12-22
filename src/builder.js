@@ -3,14 +3,17 @@ import * as THREE from 'three';
 import { mats } from './textures.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6 };
+const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, floorOld: 2.4 };
+// What a room that never rusted is made of instead.
+export const CLEAN = { rust: 'pipeOld', pipe: 'pipeOld', plaster: 'plasterOld', plasterBlue: 'plasterOld', brick: 'plasterOld', plate: 'floorOld', concrete: 'concrete', shell: 'shellOld' };
 
 export class Builder {
-  constructor() { this.buckets = new Map(); this.zone = 0; }
+  constructor() { this.buckets = new Map(); this.zone = 0; this.clean = new Set(); }
   bucket(mat) {
+    if (this.clean.has(this.zone)) mat = CLEAN[mat] || mat;
     const k = mat + '|' + this.zone;
     let b = this.buckets.get(k);
-    if (!b) this.buckets.set(k, (b = { mat, zone: this.zone, pos: [], nor: [], uv: [], idx: [], cut: mat === 'shell' || mat === 'dark' ? [] : null }));
+    if (!b) this.buckets.set(k, (b = { mat, zone: this.zone, pos: [], nor: [], uv: [], idx: [], cut: mat.startsWith('shell') || mat === 'dark' ? [] : null }));
     return b;
   }
   // Grid of (nu x nv) quads; the front faces along cross(u, v).
@@ -56,12 +59,12 @@ export class Builder {
     this.geom(mat, new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), V(1, 1, 1)), Math.max(w, h, d) / (UVS[mat] || 1));
   }
   // Tube between two points. `hole` = {t, ang, size} removes a ragged patch.
-  tube(mat, p0, p1, r, { seg = 14, caps = false, inside = false, hole = null, r1 = r } = {}) {
+  tube(mat, p0, p1, r, { seg = 14, caps = false, inside = false, hole = null, fine = 0.07, r1 = r } = {}) {
     const b = this.bucket(mat), base = b.pos.length / 3, d = V().subVectors(p1, p0), len = d.length();
     d.normalize();
     const { u, v } = basis(d);
-    const rows = hole ? Math.max(8, Math.round(len / 0.07)) : Math.max(1, Math.round(len / 1.3)), s = UVS[mat] || 1;
-    if (hole) seg = 40;
+    const rows = hole ? Math.max(8, Math.round(len / fine)) : Math.max(1, Math.round(len / 1.3)), s = UVS[mat] || 1;
+    if (hole) seg = fine < 0.05 ? 64 : 40;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= seg; i++) {
       const t = j / rows, a = (i / seg) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), rr = r + (r1 - r) * t;
       const n = V().addScaledVector(u, c).addScaledVector(v, q);
@@ -105,6 +108,18 @@ export class Builder {
     const m = new THREE.Matrix4().compose(c, new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), n), V(1, 1, 1));
     this.geom(mat, new THREE.TorusGeometry(R, r, tube, seg, arc), m, R);
   }
+  // Loose four-sided piece, turned to face `n`, textured by world position.
+  poly(mat, pts, n) {
+    const b = this.bucket(mat), k = b.pos.length / 3, s = UVS[mat] || 1, X = Math.abs(n.x), Y = Math.abs(n.y);
+    for (const p of pts) { b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); if (Y > 0.6) b.uv.push(p.x / s, -p.z / s); else b.uv.push((X > 0.7 ? p.z : p.x) / s, p.y / s); }
+    const c = V().crossVectors(V().subVectors(pts[1], pts[0]), V().subVectors(pts[2], pts[0])).dot(n) > 0; for (let i = 2; i < pts.length; i++) c ? b.idx.push(k, k + i - 1, k + i) : b.idx.push(k, k + i, k + i - 1);
+  }
+  // A picture card showing part of an atlas; seen from both sides, lit as if it faced `n`.
+  card(mat, c, u, v, n, [a0, b0, a1, b1]) {
+    const b = this.bucket(mat), k = b.pos.length / 3;
+    for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { b.pos.push(c.x + u.x * x + v.x * y, c.y + u.y * x + v.y * y, c.z + u.z * x + v.z * y); b.nor.push(n.x, n.y, n.z); b.uv.push(a0 + (a1 - a0) * (x + 0.5), b0 + (b1 - b0) * y); }
+    b.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
   // Flat decal facing +n, `up` is the image's up direction.
   decal(mat, c, n, up, w, h) {
     const u = V().crossVectors(up, n).normalize().multiplyScalar(w), v = up.clone().normalize().multiplyScalar(h);
@@ -135,8 +150,9 @@ export class Builder {
   }
 }
 function holeDist(h, t, a, r) {
-  let da = a - h.ang; da = Math.atan2(Math.sin(da), Math.cos(da));
-  const x = (t - h.t) / h.size, y = (da * r) / (h.size * 0.8), q = Math.atan2(y, x);
+  if (Array.isArray(h)) { let m = 9; for (const q of h) m = Math.min(m, holeDist(q, t, a, r)); return m; }
+  let da = a - h.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); const c = Math.cos(h.rot || 0), s = Math.sin(h.rot || 0), X = t - h.t, Y = da * r;
+  const x = (X * c + Y * s) / (h.size * (h.long || 1)), y = (Y * c - X * s) / (h.size * (h.thin || 0.8)), q = Math.atan2(y, x);
   return Math.hypot(x, y) / (1 + 0.2 * Math.sin(q * 3 + h.t * 5) + 0.14 * Math.sin(q * 7 + 1));
 }
 // Right-handed frame with u x v = d. For horizontal tubes u points up, so angle 0 is "up".

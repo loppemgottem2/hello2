@@ -1,7 +1,8 @@
 // Health bar (blood + heart), need bars, messages, inventory, prompts.
 import * as THREE from 'three';
-import { STATS, KEYS } from './survival.js';
-import { clamp, lerp, damp, rnd } from './util.js';
+import { STATS, KEYS, ILL } from './survival.js';
+import { drawPaper } from './textures.js';
+import { clamp, lerp, damp, rnd, Rng } from './util.js';
 import { INV } from './items.js';
 
 const $ = (id) => document.getElementById(id);
@@ -65,9 +66,11 @@ class BloodBar {
   }
   newBub(any) { return { x: rnd(0.02, 1), y: any ? rnd(1) : 1.05, r: rnd() < 0.2 ? rnd(2.4, 4.4) : rnd(0.7, 2.2), s: rnd(0.12, 0.4), w: rnd(6.28) }; }
   hit(d) { const k = clamp(d / 12, 0.25, 2.2); for (let i = 0; i < ROWS; i++) this.vh[i] -= rnd(40, 150) * k; this.vs += rnd(-1, 1) * 9 * k; this.leak += clamp(d * 0.55, 1, 16); }
-  update(dt, hp, sway, bpm, onBeat) {
-    const old = this.lv; this.lv = damp(this.lv, hp / 100, 5, dt); this.film = Math.max(this.lv, this.film - dt * 0.035); const lost = old - this.lv; if (lost > 0) this.leak += lost * 60; else if (lost < -0.0005) this.film = Math.max(this.film, this.lv);
-    this.vs += (-this.slope * 60 - this.vs * 2.6 + sway * 26) * dt; this.slope += this.vs * dt; this.slope = clamp(this.slope, -1.6, 1.6);
+  // `tilt` leans the blood the way the phone leans; `jolt` throws it about. Slow losses (radiation, illness) only lower the level.
+  update(dt, hp, sway, bpm, onBeat, tilt = 0, jolt = 0) {
+    const old = this.lv; this.lv = damp(this.lv, hp / 100, 5, dt); this.film = Math.max(this.lv, this.film - dt * 0.035); if (this.lv > old + 0.0005) this.film = Math.max(this.film, this.lv);
+    if (Math.abs(jolt) > 0.03) for (let i = 0; i < ROWS; i++) this.vh[i] += jolt * (60 + 50 * Math.sin(i * 0.7 + this.phase * 9));
+    this.vs += (-(this.slope - tilt * 1.5) * 60 - this.vs * 2.2 + sway * 26 + jolt * 34) * dt; this.slope += this.vs * dt; this.slope = clamp(this.slope, -1.6, 1.6);
     for (let i = 0; i < ROWS; i++) { const l = this.h[i - 1] ?? this.h[i], r = this.h[i + 1] ?? this.h[i]; this.vh[i] += ((l + r - 2 * this.h[i]) * 260 - this.h[i] * 34 - this.vh[i] * 2.3 + rnd(-9, 9)) * dt; } for (let i = 0; i < ROWS; i++) this.h[i] = clamp(this.h[i] + this.vh[i] * dt, -26, 26);
     const X0 = 6, X1 = W - 8, fx = X0 + (X1 - X0) * this.lv;
     while (this.leak >= 1 && this.drops.length < 60) { this.leak--; const x = clamp(fx + rnd(-46, 10), X0 + 8, X1 - 8); this.drops.push({ x, y: BH + 1, r: 0.4, R: rnd(1.8, 4.2), v: 0, hang: rnd(0.15, 0.9), y0: BH }); }
@@ -99,15 +102,24 @@ class BloodBar {
 export class Hud {
   constructor(onUse, renderer) {
     this.bar = new BloodBar(renderer); this.onUse = onUse; const r = $('stats'); this.sel = null; this.el = {}; r.innerHTML = '';
-    for (const k of KEYS) { const s = STATS[k], b = document.createElement('button'); b.className = 'stat'; b.setAttribute('aria-label', s.name); b.innerHTML = `<span class="tube"><i style="background:${s.color}"></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${s.icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); this.select(this.sel === k ? null : k); b.blur(); }; r.append(b); this.el[k] = { b, f: b.querySelector('i'), sh: -1 }; }
+    for (const k of KEYS) { const s = STATS[k], b = document.createElement('button'); b.className = 'stat'; b.setAttribute('aria-label', s.name); b.innerHTML = `<b></b><span class="tube"><i style="background:${s.color}"></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${s.icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); this.select(this.sel === k ? null : k); b.blur(); }; r.append(b); this.el[k] = { b, f: b.querySelector('i'), g: b.querySelector('b'), sh: -1, gt: 0 }; }
+    this.web = $('web'); this.webc = 0;
   }
-  select(k) { this.sel = k; for (const q of KEYS) this.el[q].b.classList.toggle('sel', q === k); const p = $('info'); p.hidden = !k; if (k) { const s = STATS[k]; p.innerHTML = `<b></b><p>${s.what}</p><dl><dt>Goes up</dt><dd>${s.up}</dd><dt>Comes down</dt><dd>${s.down}</dd></dl>`; this.title = p.querySelector('b'); } }
+  select(k) { this.sel = k; for (const q of KEYS) this.el[q].b.classList.toggle('sel', q === k); const p = $('info'); p.hidden = !k; if (k) { const s = STATS[k]; p.innerHTML = `<b></b><p>${s.what}</p><dl><dt id="whyt">Why it went up</dt><dd id="why"></dd><dt>Goes up from</dt><dd>${s.up}</dd><dt>Comes down with</dt><dd>${s.down}</dd></dl>`; this.title = p.querySelector('b'); this.whyT = 0; } }
+  // What actually pushed this bar up this round, biggest first.
+  why(s, k) {
+    const o = $('why'), rows = []; if (k === 'disease') for (const i of s.ill) if (i.on) { const d = ILL[i.id]; rows.push([`${d.name}, from ${d.from} (${['', 'mild', 'unpleasant', 'serious', 'dangerous', 'deadly'][d.danger]})`, d.danger * 13]); }
+    for (const [w, q] of [...s.why[k]].sort((a, b) => b[1].d - a[1].d).slice(0, 6)) if (q.d >= 1) rows.push([w + (q.n > 1 ? `, ${q.n === 2 ? 'twice' : q.n + ' times'}` : ''), q.d]);
+    const key = JSON.stringify(rows.map(([a, b]) => [a, Math.round(b)])); if (key === this.whyK && o.childNodes.length) return; this.whyK = key; o.textContent = ''; if (!rows.length) { o.textContent = 'Nothing yet.'; return; }
+    for (const [t, d] of rows) { const e = document.createElement('div'), n = document.createElement('span'); e.textContent = t; n.textContent = '+' + Math.round(d); e.append(n); o.append(e); }
+  }
   log(t, cls = '') { const l = $('log'), last = l.firstChild; if (last && last.textContent === t && last.age < 3) return; const d = document.createElement('div'); d.textContent = t; d.className = cls; d.age = 0; l.prepend(d); while (l.children.length > 5) l.lastChild.remove(); }
   update(dt, g) {
     const s = g.s, danger = clamp(1 - s.health / 60), bpm = 64 + danger * 70 + s.pain * 46 + (s.lastHurt < 8 ? 14 : 0) + g.fear * 40 + (g.pl.running ? 18 : 0);
-    this.bar.update(dt, s.health, g.sway, bpm, () => g.a.beat(0.05 + danger * 0.3 + s.pain * 0.16 + g.fear * 0.22));
-    for (const k of KEYS) { const e = this.el[k], v = Math.round(s.v[k]); if (e.sh !== v) { e.sh = v; e.f.style.height = v + '%'; e.b.classList.toggle('hot', v >= 65); e.b.classList.toggle('mid', v >= 40 && v < 65); } if (s.pulse[k]) { s.pulse[k] = 0; e.b.classList.remove('up'); void e.b.offsetWidth; e.b.classList.add('up'); } }
-    if (this.sel && this.title) { const v = s.v[this.sel]; this.title.textContent = `${STATS[this.sel].name}: ${v < 15 ? 'fine' : v < 40 ? 'raised' : v < 65 ? 'high' : v < 88 ? 'severe' : 'critical'}`; }
+    this.bar.update(dt, s.health, g.sway, bpm, () => g.a.beat(0.05 + danger * 0.3 + s.pain * 0.16 + g.fear * 0.22), g.tilt, g.jolt);
+    for (const k of KEYS) { const e = this.el[k], v = Math.round(s.v[k]); if (e.sh !== v) { e.sh = v; e.f.style.height = v + '%'; e.b.classList.toggle('hot', v >= 65); e.b.classList.toggle('mid', v >= 40 && v < 65); } e.gt -= dt; if (e.gt <= 0 && s.gain[k] >= 1) { e.g.textContent = '+' + Math.round(s.gain[k]); s.gain[k] = 0; e.gt = 1.4; e.b.classList.remove('gain'); void e.b.offsetWidth; e.b.classList.add('gain'); } if (s.pulse[k]) { s.pulse[k] = 0; e.b.classList.remove('up'); void e.b.offsetWidth; e.b.classList.add('up'); } }
+    if (this.sel && this.title) { const v = s.v[this.sel]; const how = v < 15 ? 'fine' : v < 40 ? 'raised' : v < 65 ? 'high' : v < 88 ? 'severe' : 'critical', c = 37 + (s.heat > 0 ? s.heat * 0.05 : s.heat * 0.09); this.title.textContent = this.sel === 'temperature' ? `Temperature: ${c.toFixed(1)} °C, ${v < 15 ? 'fine' : s.heat < 0 ? 'cold' : 'hot'}` : `${STATS[this.sel].name}: ${Math.round(v)} of 100, ${how}`; this.whyT -= dt; if (this.whyT <= 0) { this.whyT = 0.4; this.why(s, this.sel); } }
+    this.el.temperature.f.style.background = s.heat < 0 ? '#5aa9d6' : '#d9683a';
     for (const d of [...$('log').children]) { d.age += dt; if (d.age > 8) d.classList.add('out'); if (d.age > 9.2) d.remove(); }
     const t = Math.max(0, g.left); $('time').textContent = fmt(Math.ceil(t)); $('time').classList.toggle('late', t < 120);
     $('goal').textContent = `${g.done ? 1 : 0}/1`;
@@ -115,6 +127,14 @@ export class Hud {
   }
   prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { $('ptext').textContent = t; $('pkey').textContent = k; $('pring').style.width = (prog || 0) * 100 + '%'; } $('dot').classList.toggle('on', !!t); }
   inv(o) { const r = $('inv'); r.innerHTML = ''; let i = 1; this.slots = []; for (const k in INV) if (o[k]) { const b = document.createElement('button'); b.innerHTML = `<kbd>${i}</kbd><span>${INV[k].name}</span><em>${o[k] > 1 ? '×' + o[k] : ''}</em>`; b.title = INV[k].verb; b.onclick = (e) => { e.stopPropagation(); this.onUse(k); b.blur(); }; r.append(b); this.slots.push(k); i++; } }
-  note(t) { const n = $('note'); n.textContent = t; n.hidden = false; clearTimeout(this.nt); this.nt = setTimeout(() => (n.hidden = true), 11000); }
+  note(t) { const n = $('note'), c = document.createElement('canvas'), h = Math.round(300 + t.length * 1.1); c.width = 640; c.height = h; drawPaper(c.getContext('2d'), 640, h, new Rng(t.length * 131 + t.charCodeAt(3))); n.style.backgroundImage = `url(${c.toDataURL()})`; n.textContent = t; n.hidden = false; clearTimeout(this.nt); this.nt = setTimeout(() => (n.hidden = true), 11000); }
+}
+// Silk stuck to your face: drawn once per web, thins out as you claw it off.
+export function drawFaceWeb(cv) {
+  const w = (cv.width = 640), h = (cv.height = 400), c = cv.getContext('2d'), cx = rnd(200, 440), cy = rnd(120, 280); c.fillStyle = 'rgba(150,150,140,.34)'; c.fillRect(0, 0, w, h);
+  const N = 19, sp = Array.from({ length: N }, (_, i) => (i / N) * 6.283 + rnd(-0.14, 0.14)); c.lineCap = 'round';
+  for (const [o, col, k] of [[3, 'rgba(0,0,0,.35)', 1.6], [0, 'rgba(214,212,200,.8)', 1]]) { c.strokeStyle = col; for (const a of sp) { c.lineWidth = 2.6 * k; c.beginPath(); c.moveTo(cx + o, cy + o); c.quadraticCurveTo(cx + Math.cos(a) * 240 + o, cy + Math.sin(a) * 200 + 14 + o, cx + Math.cos(a) * 560, cy + Math.sin(a) * 460); c.stroke(); } for (let q = 16; q < 470; q += rnd(13, 27)) for (let i = 0; i < N; i++) { if (rnd() < 0.12) continue; const a = sp[i], b = sp[(i + 1) % N] + (i === N - 1 ? 6.283 : 0), m = (a + b) / 2; c.lineWidth = rnd(1, 2.4) * k; c.beginPath(); c.moveTo(cx + Math.cos(a) * q + o, cy + Math.sin(a) * q * 0.85 + o); c.quadraticCurveTo(cx + Math.cos(m) * q * 0.82 + o, cy + Math.sin(m) * q * 0.72 + o, cx + Math.cos(b) * q + o, cy + Math.sin(b) * q * 0.85 + o); c.stroke(); } }
+  for (let i = 0; i < 26; i++) { const x = rnd(w), y = rnd(h), r = rnd(4, 26), g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(200,198,186,.5)'); g.addColorStop(1, 'rgba(200,198,186,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 9; i++) { const x = rnd(w), y = rnd(h); c.fillStyle = '#14100c'; c.beginPath(); c.ellipse(x, y, 4, 2.6, rnd(3), 0, 7); c.fill(); }
 }
 export { fmt };

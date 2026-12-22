@@ -1,35 +1,37 @@
 // Soft particles (steam, gas, fog, sparks, drips), dust motes and the post-processing chain.
 import * as THREE from 'three';
-import { tex, U } from './textures.js';
+import { tex, U, torchU } from './textures.js';
 import { rnd } from './util.js';
 
 const LIT = `uniform vec3 fPos; uniform vec3 fDir; uniform float fInt;
   float torch(vec3 p) { vec3 d = p - fPos; float l = length(d); d /= max(l, 0.001); return fInt * smoothstep(0.86, 0.985, dot(d, fDir)) / (1.0 + l * l * 0.09); }`;
-export const torchU = { fPos: { value: new THREE.Vector3() }, fDir: { value: new THREE.Vector3(0, 0, -1) }, fInt: { value: 0 } };
+export { torchU };
 
 export class Particles {
-  constructor(scene, max = 700) {
+  constructor(scene, max = 1000) {
     this.max = max; this.n = 0; this.i = 0;
     this.p = Array.from({ length: max }, () => ({ life: 0 }));
     const g = (this.g = new THREE.BufferGeometry());
-    this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.siz = new Float32Array(max * 2);
+    this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.siz = new Float32Array(max * 2); this.box = new Float32Array(max * 4); this.lev = new Float32Array(max * 2);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('col', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('siz', new THREE.BufferAttribute(this.siz, 2).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('box', new THREE.BufferAttribute(this.box, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('lev', new THREE.BufferAttribute(this.lev, 2).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { map: { value: tex.puff }, uH: { value: 600 }, uAmb: U.uAmb, uDyn: U.uDyn, uPower: U.uPower, ...torchU },
-      vertexShader: `attribute vec4 col; attribute vec2 siz; varying vec4 vC; varying float vS; uniform float uH; uniform vec3 uAmb; uniform vec3 uDyn; uniform float uPower; ${LIT}
+      vertexShader: `attribute vec4 col, box; attribute vec2 siz, lev; varying vec4 vC, vB; varying vec2 vL; varying vec3 vP, vR, vT; varying float vS; uniform float uH; uniform vec3 uAmb; uniform vec3 uDyn; uniform float uPower; ${LIT}
         void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float d = -mv.z;
-          gl_PointSize = min(siz.x * uH / max(d, 0.05), 900.0); vS = siz.y;
+          float ps = min(siz.x * uH / max(d, 0.05), 900.0), ws = ps * max(d, 0.05) / uH; gl_PointSize = ps; vS = siz.y; vB = box; vL = lev; vP = position; vR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * ws; vT = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * ws;
           vec3 l = siz.y > 0.5 ? vec3(1.0) : uAmb * 2.0 + uDyn * uPower * 1.1 + vec3(1.0, 0.94, 0.8) * torch(position) * 1.5;
           vC = vec4(col.rgb * l, col.a * (siz.y > 0.5 ? 1.0 : smoothstep(0.15, 1.3, d))); }`,
-      fragmentShader: `uniform sampler2D map; varying vec4 vC; varying float vS;
-        void main() { float a = vS > 0.5 ? smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) : texture2D(map, gl_PointCoord).a; if (a * vC.a < 0.004) discard; gl_FragColor = vec4(vC.rgb, vC.a * a); }`,
+      fragmentShader: `uniform sampler2D map; varying vec4 vC, vB; varying vec2 vL; varying vec3 vP, vR, vT; varying float vS;
+        // A cloud sprite is cut off where its own room ends, so it never shows on the far side of a wall.
+        void main() { float a = vS > 0.5 ? smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) : texture2D(map, gl_PointCoord).a; if (vB.x < vB.z) { vec3 p = vP + vR * (gl_PointCoord.x - 0.5) + vT * (0.5 - gl_PointCoord.y); float e = min(min(p.x - vB.x, vB.z - p.x), min(min(p.z - vB.y, vB.w - p.z), min(p.y - vL.x, vL.y - p.y))); a *= smoothstep(0.0, 0.3, e); } if (a * vC.a < 0.004) discard; gl_FragColor = vec4(vC.rgb, vC.a * a); }`,
     });
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
   }
   // add: glow (ignores lighting). s0/s1 sizes, a alpha, g gravity.
-  add(o) { const q = this.p[this.i]; this.i = (this.i + 1) % this.max; Object.assign(q, { vx: 0, vy: 0, vz: 0, s0: 0.3, s1: 0.8, a: 0.2, g: 0, r: 0.8, gr: 0.8, b: 0.8, glow: 0, drag: 0, floor: -99 }, o); q.max = q.life; }
+  add(o) { const q = this.p[this.i]; this.i = (this.i + 1) % this.max; Object.assign(q, { vx: 0, vy: 0, vz: 0, s0: 0.3, s1: 0.8, a: 0.2, g: 0, r: 0.8, gr: 0.8, b: 0.8, glow: 0, drag: 0, floor: -99, zone: null }, o); q.max = q.life; }
   update(dt) {
     let n = 0;
     for (const q of this.p) {
@@ -40,9 +42,9 @@ export class Particles {
       const t = 1 - q.life / q.max, a = q.a * Math.min(1, t * 7) * Math.min(1, (1 - t) * 2.2);
       this.pos[n * 3] = q.x; this.pos[n * 3 + 1] = q.y; this.pos[n * 3 + 2] = q.z;
       this.col[n * 4] = q.r; this.col[n * 4 + 1] = q.gr; this.col[n * 4 + 2] = q.b; this.col[n * 4 + 3] = a;
-      this.siz[n * 2] = q.s0 + (q.s1 - q.s0) * t; this.siz[n * 2 + 1] = q.glow; n++;
+      this.siz[n * 2] = q.s0 + (q.s1 - q.s0) * t; this.siz[n * 2 + 1] = q.glow; const Z = q.zone; if (Z) { this.box[n * 4] = Z.x0 + 0.12; this.box[n * 4 + 1] = Z.z0 + 0.12; this.box[n * 4 + 2] = Z.x1 - 0.12; this.box[n * 4 + 3] = Z.z1 - 0.12; this.lev[n * 2] = Z.y0; this.lev[n * 2 + 1] = Z.y1; } else this.box[n * 4] = this.box[n * 4 + 2] = 0; n++;
     }
-    this.g.setDrawRange(0, n); for (const k of ['position', 'col', 'siz']) this.g.attributes[k].needsUpdate = true;
+    this.g.setDrawRange(0, n); for (const k of ['position', 'col', 'siz', 'box', 'lev']) this.g.attributes[k].needsUpdate = true;
   }
   sparks(p, n = 14, col = [6, 4.4, 2]) { for (let i = 0; i < n; i++) this.add({ x: p.x, y: p.y, z: p.z, vx: rnd(-2, 2), vy: rnd(-0.5, 2.8), vz: rnd(-2, 2), g: 9, life: rnd(0.25, 0.8), s0: 0.022, s1: 0.008, a: 1, glow: 1, r: col[0], gr: col[1], b: col[2], floor: p.floor ?? -99 }); }
   puff(p, n, o = {}) { for (let i = 0; i < n; i++) this.add({ x: p.x + rnd(-0.1, 0.1), y: p.y + rnd(-0.1, 0.1), z: p.z + rnd(-0.1, 0.1), vx: rnd(-0.6, 0.6), vy: rnd(-0.2, 0.6), vz: rnd(-0.6, 0.6), drag: 2, life: rnd(0.7, 1.8), s0: 0.15, s1: 0.8, a: 0.5, r: 0.4, gr: 0.36, b: 0.3, ...o }); }
@@ -75,9 +77,9 @@ export class Post {
       fragmentShader: `uniform sampler2D t; uniform vec2 d; uniform float k; varying vec2 vUv;
         vec3 s(vec2 o) { vec3 c = min(texture2D(t, vUv + o).rgb, vec3(12.0)); if (k > 0.0) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(k, k * 2.6, l); } return c; }
         void main() { vec3 c = s(vec2(0.0)) * 0.227 + (s(d * 1.385) + s(-d * 1.385)) * 0.316 + (s(d * 3.231) + s(-d * 3.231)) * 0.0703; gl_FragColor = vec4(c, 1.0); }` });
-    this.u = { t: { value: this.main.texture }, bl: { value: this.b.texture }, uT: U.uTime, res: { value: new THREE.Vector2() }, hurt: { value: 0 }, low: { value: 0 }, blurry: { value: 0 }, warp: { value: 0 }, under: { value: 0 }, black: { value: 1 }, sick: { value: 0 }, mind: { value: 0 }, gain: { value: 1.25 } };
+    this.u = { t: { value: this.main.texture }, bl: { value: this.b.texture }, uT: U.uTime, res: { value: new THREE.Vector2() }, hurt: { value: 0 }, low: { value: 0 }, blurry: { value: 0 }, warp: { value: 0 }, under: { value: 0 }, black: { value: 1 }, sick: { value: 0 }, mind: { value: 0 }, eye: { value: 0 }, trip: { value: 0 }, murk: { value: 0 }, gain: { value: 1.25 } };
     this.fin = new THREE.ShaderMaterial({ depthTest: false, uniforms: this.u, vertexShader: VS,
-      fragmentShader: `uniform sampler2D t; uniform sampler2D bl; uniform float uT, hurt, low, blurry, warp, under, black, sick, mind, gain; uniform vec2 res; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D t; uniform sampler2D bl; uniform float uT, hurt, low, blurry, warp, under, black, sick, mind, eye, trip, murk, gain; uniform vec2 res; varying vec2 vUv;
         float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         void main() {
@@ -89,11 +91,13 @@ export class Post {
           float ca = 0.0011 + 0.006 * warp + 0.004 * hurt + 0.003 * mind; vec2 o = c * r * ca * 3.0;
           vec3 col = vec3(texture2D(t, uv + o).r, texture2D(t, uv).g, texture2D(t, uv - o).b);
           vec3 soft = texture2D(bl, uv).rgb;
-          if (blurry > 0.01) { vec3 s = vec3(0.0); float k = blurry * 0.012; for (int i = 0; i < 12; i++) { float a = float(i) * 2.4, q = sqrt((float(i) + 0.5) / 12.0) * k; s += texture2D(t, uv + vec2(cos(a), sin(a)) * q * vec2(res.y / res.x, 1.0)).rgb; } s /= 12.0;
-            vec3 dbl = texture2D(t, uv + vec2(0.02 * blurry * sin(uT * 0.7), 0.008 * blurry)).rgb; col = mix(col, mix(s, dbl, 0.3), min(1.0, blurry * 1.6)); }
+          float side = eye > 0.0 ? smoothstep(0.46, 0.54, vUv.x) * eye : 0.0, blr = max(blurry, side * 1.9);
+          if (blr > 0.01) { vec3 s = vec3(0.0); float k = blr * 0.012; for (int i = 0; i < 12; i++) { float a = float(i) * 2.4, q = sqrt((float(i) + 0.5) / 12.0) * k; s += texture2D(t, uv + vec2(cos(a), sin(a)) * q * vec2(res.y / res.x, 1.0)).rgb; } s /= 12.0;
+            vec3 dbl = texture2D(t, uv + vec2(0.02 * blr * sin(uT * 0.7), 0.008 * blr)).rgb; col = mix(col, mix(s, dbl, 0.3), min(1.0, blr * 1.6)); col = mix(col, col * vec3(1.05, 0.72, 0.68) + vec3(0.012, 0.002, 0.003), side); }
           col += soft * 0.55;
           col = mix(col, col * vec3(0.55, 0.95, 0.9) + vec3(0.0, 0.004, 0.004), under);
           col = mix(col, col * vec3(0.92, 1.1, 0.72), sick);
+          if (trip > 0.01) { float a = trip * (0.9 + 0.5 * sin(uT * 0.6)) * sin(uT * 0.37 + r * 3.0); vec3 k = vec3(0.57735); col = max(vec3(0.0), col * cos(a) + cross(k, col) * sin(a) + k * dot(k, col) * (1.0 - cos(a))) * (1.0 + 0.35 * trip); }
           col = aces(col * gain);
           float g = dot(col, vec3(0.3, 0.59, 0.11)); col = mix(col, vec3(g), 0.14 + 0.45 * low + 0.25 * mind);
           col *= vec3(1.0, 0.985, 0.94);
@@ -101,7 +105,7 @@ export class Post {
           col = mix(col, vec3(0.32, 0.01, 0.005), hurt * smoothstep(0.25, 0.85, r) * 0.62);
           col = mix(col, vec3(0.2, 0.0, 0.0), low * smoothstep(0.42, 0.85, r) * (0.45 + 0.25 * sin(uT * 5.0)));
           col = pow(col, vec3(1.0 / 2.2));
-          col += (h(vUv * res + fract(uT) * 91.0) - 0.5) * (0.035 + 0.05 * mind);
+          col += (h(vUv * res + fract(uT) * 91.0) - 0.5) * (0.035 + 0.05 * mind + murk);
           gl_FragColor = vec4(col * black, 1.0); }` });
   }
   size(w, h) { this.main.setSize(w, h); this.a.setSize(w >> 2, h >> 2); this.b.setSize(w >> 2, h >> 2); this.u.res.value.set(w, h); }
