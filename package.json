@@ -1,0 +1,16 @@
+{
+  "name": "rid-the-thing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "First-person survival horror in a randomly generated rusted facility",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/test-layout.mjs",
+    "test:play": "node tools/test-play.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}

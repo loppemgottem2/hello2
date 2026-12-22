@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Rid the Thing</title>
+<meta name="claude:search" content="Rid the Thing, a first-person survival horror game in a rusted, abandoned facility that is laid out differently every round. The player searches broken pipes, vents, tanks and floorboards for a hidden black creature, handcuffs it, and has 30 minutes to do it. Needs such as hunger, thirst, infection and radiation, plus traps and a deep flooded shaft, wear the player down. Dark, rusty 3D look with a beating heart and a blood-filled health bar.">
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" class="off">
+  <div id="life" role="img" aria-label="Health"><canvas id="blood"></canvas><canvas id="heart" width="228" height="228"></canvas></div>
+  <div id="top"><span id="goal">0/1</span> <span>Rid the thing</span><time id="time">30:00</time></div>
+  <div id="right"><div id="stats"></div><div id="info" hidden></div><div id="log" aria-live="polite"></div></div>
+  <div id="dot"></div>
+  <div id="prompt" hidden><kbd id="pkey">E</kbd><span id="ptext"></span><i id="pring"></i></div>
+  <div id="note" hidden></div>
+  <div id="torch"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h10v4l-3 4v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L7 6z"/></svg><span><i id="charge"></i></span></div>
+  <div id="inv"></div>
+  <div id="stick"><i id="nub"></i></div>
+  <div id="btns"><button id="bPause">Pause</button><button id="bLight">Light</button><button id="bStow">Stow</button><button id="bCrouch">Crouch</button><button id="bRun">Run</button><button id="bPress">Press</button><button id="bJump">Jump</button><button id="bHit">Hit</button><button id="bUse">Use</button></div>
+</div>
+<section id="menu" class="screen">
+  <h1>Rid the Thing</h1>
+  <p>Something black with a head is folded up inside this facility. Find it, drive it out, and get handcuffs on it. You have 30 minutes. After that it comes out by itself.</p>
+  <button id="start" class="go">Go inside</button>
+  <dl class="keys">
+    <div><dt>W A S D</dt><dd>Walk</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Shift</dt><dd>Run</dd></div><div><dt>Space</dt><dd>Jump, swim up, climb out</dd></div>
+    <div><dt>C</dt><dd>Crouch, dive</dd></div><div><dt>E</dt><dd>Pick up, eat, drink, open, cuff</dd></div><div><dt>Left click</dt><dd>Hit</dd></div><div><dt>Hold right click or R</dt><dd>Press to test if it holds</dd></div>
+    <div><dt>F</dt><dd>Flashlight on or off</dd></div><div><dt>Q</dt><dd>Put flashlight away</dd></div><div><dt>G</dt><dd>Throw scrap</dd></div><div><dt>1 to 9</dt><dd>Use an item</dd></div>
+    <div><dt>Tab</dt><dd>Free the cursor to press the bars</dd></div><div><dt>Esc</dt><dd>Pause, notes, settings</dd></div>
+  </dl>
+  <p class="small">Headphones help. The only sound it makes is a faint scratch, every five minutes or so. Contains gore, jump scares, needles and flashing light.</p>
+</section>
+<section id="loading" class="screen" hidden><p id="load"></p></section>
+<section id="pause" class="screen" hidden><h2>Paused</h2><button id="resume" class="go">Keep looking</button><h3>Notes</h3><ul id="notes"></ul><label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><div class="row"><button id="mute">Sound on</button><button id="quit">New facility</button></div><p class="small" id="seedline"></p></section>
+<section id="end" class="screen" hidden><h2 id="endt"></h2><p id="ends"></p><button id="again" class="go">New facility</button><div class="row"><button id="same">Same layout again</button></div><p class="small" id="endseed"></p></section>
+<script type="module">/*JS*/</script>
+</body>
+</html>
