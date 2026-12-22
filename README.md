@@ -41,6 +41,7 @@ npm install
 npm run build      # bundles src/ into index.html
 npm test           # checks that generated layouts are always connected
 npm run test:play  # plays the real game in headless Chromium: add seeds after --
+npm run test:audio # clicks through the game and measures the sound that comes out
 ```
 
 The code is in `src/`. It uses three.js, and every texture, model and sound is generated in code.
