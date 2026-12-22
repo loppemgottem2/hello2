@@ -18,6 +18,8 @@ Open `index.html` in a browser. It is one file with everything inside, so it wor
 | Tab | Free the cursor to press the bars and read what they mean |
 | Esc | Pause, notes, settings |
 
+The controls are also on the pause screen.
+
 Add `?seed=123` to the address to play a particular layout, or `?lowres` for a slow machine.
 
 ## How it goes

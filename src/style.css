@@ -44,11 +44,12 @@ h2{font-size:clamp(36px,6vw,64px);line-height:1;margin:0;color:#c9662c}h3{margin
 .screen p{max-width:56ch;margin:0;text-wrap:pretty}.small{color:var(--dim);font-size:15px}
 .go{padding:13px 34px;background:var(--blood);color:#fbeee2;font-size:21px;font-weight:700;border-radius:4px}.go:hover{background:#c9190f}
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.row button{padding:9px 16px;border:1px solid #6d5a48;border-radius:4px}.row button:hover{border-color:var(--ink)}
+#start{margin-top:14px;min-width:190px}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 34px;margin:6px 0;max-width:720px;text-align:left}.keys div{display:flex;gap:12px;align-items:baseline}.keys dt{color:#d8a04a;min-width:108px;font-weight:700}.keys dd{margin:0}
 #notes{margin:0;padding:0;list-style:none;max-width:52ch;display:grid;gap:8px;color:#cdbf9f}
 @media (max-width:1080px){#top{top:86px;font-size:17px}}
 @media (max-width:760px){.keys{grid-template-columns:1fr}}
-@media (pointer:coarse){.keys{display:none}}
+@media (pointer:coarse){.keys,h3:has(+.keys){display:none}}
 .touch #life{transform:scale(.62);transform-origin:0 0}.touch #right{transform:scale(.8);transform-origin:100% 0}.touch #inv{left:50%;transform:translateX(-50%);bottom:8px;justify-content:center;max-width:44vw}.touch #inv kbd{display:none}.touch #torch{right:auto;left:calc(max(14px,env(safe-area-inset-left)) + 4px);bottom:auto;top:58px}.touch #top{top:max(10px,env(safe-area-inset-top));font-size:15px}
 .touch #btns{display:grid;position:absolute;right:max(10px,env(safe-area-inset-right));bottom:12px;grid-template-columns:repeat(3,58px);gap:7px;pointer-events:auto}.touch #btns button{height:46px;border:1px solid rgba(217,207,188,.4);border-radius:6px;background:rgba(14,11,9,.5);font-size:14px;touch-action:none}.touch #btns button.on{background:rgba(181,96,42,.7)}.touch #bUse{background:rgba(168,15,11,.55)!important}
 .touch #stick{display:block;position:absolute;width:104px;height:104px;margin:-52px;border-radius:50%;border:1px solid rgba(217,207,188,.3);left:92px;top:calc(100% - 100px);opacity:.5}.touch #stick.on{opacity:1}#nub{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(217,207,188,.35)}

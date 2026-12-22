@@ -23,18 +23,17 @@
 </div>
 <section id="menu" class="screen">
   <h1>Rid the Thing</h1>
-  <p>Something black with a head is folded up inside this facility. Find it, drive it out, and get handcuffs on it. You have 30 minutes. After that it comes out by itself.</p>
-  <button id="start" class="go">Go inside</button>
+  <button id="start" class="go">Play</button>
+</section>
+<section id="loading" class="screen" hidden><p id="load"></p></section>
+<section id="pause" class="screen" hidden><h2>Paused</h2><button id="resume" class="go">Keep looking</button><h3>Notes</h3><ul id="notes"></ul><label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><div class="row"><button id="mute">Sound on</button><button id="quit">New facility</button></div><h3>Controls</h3>
   <dl class="keys">
     <div><dt>W A S D</dt><dd>Walk</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Shift</dt><dd>Run</dd></div><div><dt>Space</dt><dd>Jump, swim up, climb out</dd></div>
     <div><dt>C</dt><dd>Crouch, dive</dd></div><div><dt>E</dt><dd>Pick up, eat, drink, open, cuff</dd></div><div><dt>Left click</dt><dd>Hit</dd></div><div><dt>Hold right click or R</dt><dd>Press to test if it holds</dd></div>
     <div><dt>F</dt><dd>Flashlight on or off</dd></div><div><dt>Q</dt><dd>Put flashlight away</dd></div><div><dt>G</dt><dd>Throw scrap</dd></div><div><dt>1 to 9</dt><dd>Use an item</dd></div>
     <div><dt>Tab</dt><dd>Free the cursor to press the bars</dd></div><div><dt>Esc</dt><dd>Pause, notes, settings</dd></div>
   </dl>
-  <p class="small">Headphones help. The only sound it makes is a faint scratch, every five minutes or so. Contains gore, jump scares, needles and flashing light.</p>
-</section>
-<section id="loading" class="screen" hidden><p id="load"></p></section>
-<section id="pause" class="screen" hidden><h2>Paused</h2><button id="resume" class="go">Keep looking</button><h3>Notes</h3><ul id="notes"></ul><label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><div class="row"><button id="mute">Sound on</button><button id="quit">New facility</button></div><p class="small" id="seedline"></p></section>
+  <p class="small" id="seedline"></p></section>
 <section id="end" class="screen" hidden><h2 id="endt"></h2><p id="ends"></p><button id="again" class="go">New facility</button><div class="row"><button id="same">Same layout again</button></div><p class="small" id="endseed"></p></section>
 <script type="module">/*JS*/</script>
 </body>
