@@ -1,4 +1,5 @@
 // Health bar (blood + heart), need bars, messages, inventory, prompts.
+import * as THREE from 'three';
 import { STATS, KEYS } from './survival.js';
 import { clamp, lerp, damp, rnd } from './util.js';
 import { INV } from './items.js';
@@ -37,23 +38,20 @@ void main(){ vec2 u=(gl_FragCoord.xy-.5*uR)/uR.y; vec3 ro=vec3(u*2.02+vec2(.02,.
   vec3 bn=normalize(n+.35*(vec3(ns(p*38.),ns(p*38.+9.),ns(p*38.+21.))-.5)); vec3 L=normalize(vec3(-.55,.8,.75)),L2=normalize(vec3(.8,.1,.35)),V=vec3(0.,0.,1.); float df=max(dot(n,L),0.); float ao=clamp(map(p+n*.07).x/.07,0.,1.)*.6+.4; float wrap=max(dot(n,L)*.6+.4,0.);
   vec3 col=c*(vec3(1.15,1.02,.92)*df*1.05+wrap*vec3(.34,.05,.04)+.1)*ao; col+=c*max(dot(n,L2),0.)*vec3(.45,.2,.16); float sp=pow(max(dot(bn,normalize(L+V)),0.),70.)*.95+pow(max(dot(bn,normalize(L2+V)),0.),40.)*.22; col+=sp*vec3(1.,.93,.88); col+=pow(1.-max(n.z,0.),3.)*vec3(.22,.03,.03); gl_FragColor=vec4(pow(col,vec3(.4545)),1.); }`;
 
-// The beat is drawn once into a sheet of frames and its WebGL context dropped. A second live context
-// would cost phones time, and on some it leaks its viewport into the main view.
+// The beat is drawn once, by the game's own renderer, into a sheet of frames. A second WebGL context,
+// even a short-lived one, makes some Android WebViews clip the main view to that context's size.
 const BEATS = 14;
 class Heart {
-  constructor(cv) {
-    this.cv = cv; this.c = cv.getContext('2d'); const w = cv.width, h = cv.height, t = document.createElement('canvas'); t.width = w; t.height = h;
-    const g = t.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true }); if (!g) return;
-    const sh = (k, src) => { const o = g.createShader(k); g.shaderSource(o, src); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) console.error('heart', g.getShaderInfoLog(o)); return o; };
-    const p = g.createProgram(); g.attachShader(p, sh(g.VERTEX_SHADER, 'attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}')); g.attachShader(p, sh(g.FRAGMENT_SHADER, HEART)); g.bindAttribLocation(p, 0, 'a'); g.linkProgram(p); g.useProgram(p);
-    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
-    g.viewport(0, 0, w, h); g.clearColor(0, 0, 0, 0); g.uniform2f(g.getUniformLocation(p, 'uR'), w, h); const uB = g.getUniformLocation(p, 'uB');
-    this.sheet = document.createElement('canvas'); this.sheet.width = w * BEATS; this.sheet.height = h; const s = this.sheet.getContext('2d');
-    for (let i = 0; i < BEATS; i++) { g.clear(g.COLOR_BUFFER_BIT); g.uniform1f(uB, i / (BEATS - 1)); g.drawArrays(g.TRIANGLES, 0, 3); s.drawImage(t, i * w, 0); }
-    g.getExtension('WEBGL_lose_context')?.loseContext();
+  constructor(cv, r) {
+    this.cv = cv; this.c = cv.getContext('2d'); const w = cv.width, h = cv.height, rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }), px = new Uint8Array(w * h * 4), row = w * 4;
+    const mat = new THREE.RawShaderMaterial({ uniforms: { uB: { value: 0 }, uR: { value: new THREE.Vector2(w, h) } }, vertexShader: 'attribute vec3 position; void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: HEART, blending: THREE.NoBlending, depthTest: false, depthWrite: false });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), sc = new THREE.Scene(), cam = new THREE.Camera(); q.frustumCulled = false; sc.add(q);
+    this.sheet = document.createElement('canvas'); this.sheet.width = w * BEATS; this.sheet.height = h; const s = this.sheet.getContext('2d'), im = s.createImageData(w, h);
+    for (let i = 0; i < BEATS; i++) { mat.uniforms.uB.value = i / (BEATS - 1); r.setRenderTarget(rt); r.render(sc, cam); r.readRenderTargetPixels(rt, 0, 0, w, h, px); for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row); s.putImageData(im, i * w, 0); }
+    r.setRenderTarget(null); rt.dispose(); mat.dispose(); q.geometry.dispose();
   }
   draw(b, low) {
-    if (!this.sheet) return; const i = Math.round(clamp(b) * (BEATS - 1)), l = Math.round(low * 20); if (i === this.i && l === this.l) return; this.i = i; this.l = l;
+    const i = Math.round(clamp(b) * (BEATS - 1)), l = Math.round(low * 20); if (i === this.i && l === this.l) return; this.i = i; this.l = l;
     const c = this.c, w = this.cv.width, h = this.cv.height; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, w, h); c.drawImage(this.sheet, i * w, 0, w, h, 0, 0, w, h);
     if (l) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(0,0,0,${1 - (1 - 0.0175 * l) ** 0.4545})`; c.fillRect(0, 0, w, h); }
   }
@@ -61,8 +59,8 @@ class Heart {
 
 const W = 340, BH = 58, CH = 210, ROWS = 20;
 class BloodBar {
-  constructor() {
-    this.cv = $('blood'); this.dpr = 2; this.cv.width = W * 2; this.cv.height = CH * 2; this.c = this.cv.getContext('2d'); this.heart = new Heart($('heart'));
+  constructor(r) {
+    this.cv = $('blood'); this.dpr = 2; this.cv.width = W * 2; this.cv.height = CH * 2; this.c = this.cv.getContext('2d'); this.heart = new Heart($('heart'), r);
     this.lv = 1; this.film = 1; this.h = new Float32Array(ROWS); this.vh = new Float32Array(ROWS); this.slope = 0; this.vs = 0; this.bub = Array.from({ length: 34 }, () => this.newBub(true)); this.drops = []; this.phase = 0; this.leak = 0; this.stain = [];
   }
   newBub(any) { return { x: rnd(0.02, 1), y: any ? rnd(1) : 1.05, r: rnd() < 0.2 ? rnd(2.4, 4.4) : rnd(0.7, 2.2), s: rnd(0.12, 0.4), w: rnd(6.28) }; }
@@ -99,8 +97,8 @@ class BloodBar {
 }
 
 export class Hud {
-  constructor(onUse) {
-    this.bar = new BloodBar(); this.onUse = onUse; const r = $('stats'); this.sel = null; this.el = {}; r.innerHTML = '';
+  constructor(onUse, renderer) {
+    this.bar = new BloodBar(renderer); this.onUse = onUse; const r = $('stats'); this.sel = null; this.el = {}; r.innerHTML = '';
     for (const k of KEYS) { const s = STATS[k], b = document.createElement('button'); b.className = 'stat'; b.setAttribute('aria-label', s.name); b.innerHTML = `<span class="tube"><i style="background:${s.color}"></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${s.icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); this.select(this.sel === k ? null : k); b.blur(); }; r.append(b); this.el[k] = { b, f: b.querySelector('i'), sh: -1 }; }
   }
   select(k) { this.sel = k; for (const q of KEYS) this.el[q].b.classList.toggle('sel', q === k); const p = $('info'); p.hidden = !k; if (k) { const s = STATS[k]; p.innerHTML = `<b></b><p>${s.what}</p><dl><dt>Goes up</dt><dd>${s.up}</dd><dt>Comes down</dt><dd>${s.down}</dd></dl>`; this.title = p.querySelector('b'); } }
