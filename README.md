@@ -2,9 +2,14 @@
 
 A first-person survival horror game for the browser. You are in a rusted, half-dark facility that is laid out differently every round. Something black with a head is folded up inside it. Find it, hit its hiding place to drive it out, and get handcuffs on it within 30 minutes. After that it comes out by itself.
 
+![A rusty tank under the round opening](thumb.jpg)
+
 ## Play
 
-Open `index.html` in a browser. It is one file with everything inside, so it works from disk or from any static host. A computer with a real graphics card and headphones is best. There are touch controls for phones.
+- **Browser:** https://loppemgottem2.github.io/hello2/
+- **Android app:** [download RidTheThing.apk](https://github.com/loppemgottem2/hello2/releases/latest/download/RidTheThing.apk) on the phone and open it to install.
+
+The game is one file, `index.html`, with everything inside, so it also works from disk or any other host. A computer with a real graphics card and headphones is best. There are touch controls for phones.
 
 | Key | Does |
 | --- | --- |
@@ -39,3 +44,13 @@ npm run test:play  # plays the real game in headless Chromium: add seeds after -
 ```
 
 The code is in `src/`. It uses three.js, and every texture, model and sound is generated in code.
+
+## Android app
+
+[Capacitor](https://capacitorjs.com) wraps the game. The app loads the live site, so a change to the game reaches it without reinstalling. With no internet it plays the copy that was packed inside it.
+
+`.github/workflows/android.yml` builds the app and puts it on the Releases page each time the game or the `android/` folder changes on `main`. You can also start it by hand: Actions, Build Android app, Run workflow.
+
+The signing key in `android/app` is public so that builds install over each other. Make a private one before putting the app in a store.
+
+`tools/icons.py` makes the link picture and the icons from a screenshot.

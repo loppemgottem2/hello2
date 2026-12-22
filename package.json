@@ -8,7 +8,7 @@
     "build": "node tools/build.mjs",
     "test": "node tools/test-layout.mjs",
     "test:play": "node tools/test-play.mjs",
-    "app": "npm run build && mkdir -p www && cp index.html www/ && cap sync android"
+    "app": "npm run build && mkdir -p www && cp index.html thumb.jpg www/ && cap sync android"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2",
