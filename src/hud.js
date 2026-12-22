@@ -6,7 +6,7 @@ import { INV } from './items.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-const HEART = `precision highp float; uniform float uB, uT, uLow; uniform vec2 uR;
+const HEART = `precision highp float; uniform float uB; uniform vec2 uR;
 float sm(float a, float b, float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
 float el(vec3 p, vec3 r){ float k=length(p/r); return k*(k-1.)/length(p/(r*r)); }
 float cap(vec3 p, vec3 a, vec3 b, float r){ vec3 q=p-a, d=b-a; return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.))-r; }
@@ -35,17 +35,28 @@ void main(){ vec2 u=(gl_FragCoord.xy-.5*uR)/uR.y; vec3 ro=vec3(u*2.02+vec2(.02,.
   vec3 mus=mix(vec3(.15,.008,.008),vec3(.36,.03,.024),f)*mix(.75,1.2,g); float fat=smoothstep(.1,.02,min(v.x,v.y))*smoothstep(.36,.6,f+.12)+smoothstep(.1,0.,abs(q.y-.25))*smoothstep(.35,.6,f)*.9; vec3 c=mix(mus,vec3(.66,.42,.17),clamp(fat,0.,1.)*.42); c=mix(c,vec3(.5,.02,.02),smoothstep(.017,.007,v.x)); c=mix(c,vec3(.13,.07,.17),smoothstep(.021,.01,v.y));
   if(mt>1.5) c=mix(mt<2.5?vec3(.42,.11,.08):mt<3.5?vec3(.27,.07,.09):vec3(.14,.06,.13),vec3(.5,.24,.14),smoothstep(.45,.75,f)*.5);
   vec3 bn=normalize(n+.35*(vec3(ns(p*38.),ns(p*38.+9.),ns(p*38.+21.))-.5)); vec3 L=normalize(vec3(-.55,.8,.75)),L2=normalize(vec3(.8,.1,.35)),V=vec3(0.,0.,1.); float df=max(dot(n,L),0.); float ao=clamp(map(p+n*.07).x/.07,0.,1.)*.6+.4; float wrap=max(dot(n,L)*.6+.4,0.);
-  vec3 col=c*(vec3(1.15,1.02,.92)*df*1.05+wrap*vec3(.34,.05,.04)+.1)*ao; col+=c*max(dot(n,L2),0.)*vec3(.45,.2,.16); float sp=pow(max(dot(bn,normalize(L+V)),0.),70.)*.95+pow(max(dot(bn,normalize(L2+V)),0.),40.)*.22; col+=sp*vec3(1.,.93,.88); col+=pow(1.-max(n.z,0.),3.)*vec3(.22,.03,.03); col*=1.-.35*uLow; gl_FragColor=vec4(pow(col,vec3(.4545)),1.); }`;
+  vec3 col=c*(vec3(1.15,1.02,.92)*df*1.05+wrap*vec3(.34,.05,.04)+.1)*ao; col+=c*max(dot(n,L2),0.)*vec3(.45,.2,.16); float sp=pow(max(dot(bn,normalize(L+V)),0.),70.)*.95+pow(max(dot(bn,normalize(L2+V)),0.),40.)*.22; col+=sp*vec3(1.,.93,.88); col+=pow(1.-max(n.z,0.),3.)*vec3(.22,.03,.03); gl_FragColor=vec4(pow(col,vec3(.4545)),1.); }`;
 
+// The beat is drawn once into a sheet of frames and its WebGL context dropped. A second live context
+// would cost phones time, and on some it leaks its viewport into the main view.
+const BEATS = 20;
 class Heart {
   constructor(cv) {
-    this.cv = cv; const g = (this.g = cv.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: false })); if (!g) return;
-    const sh = (t, s) => { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) console.error('heart', g.getShaderInfoLog(o)); return o; };
-    const p = g.createProgram(); g.attachShader(p, sh(g.VERTEX_SHADER, 'attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}')); g.attachShader(p, sh(g.FRAGMENT_SHADER, HEART)); g.linkProgram(p); g.useProgram(p);
-    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.bindAttribLocation(p, 0, 'a'); g.vertexAttribPointer(g.getAttribLocation(p, 'a'), 2, g.FLOAT, false, 0, 0);
-    this.u = Object.fromEntries(['uB', 'uT', 'uLow', 'uR'].map((k) => [k, g.getUniformLocation(p, k)]));
+    this.cv = cv; this.c = cv.getContext('2d'); const w = cv.width, h = cv.height, t = document.createElement('canvas'); t.width = w; t.height = h;
+    const g = t.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true }); if (!g) return;
+    const sh = (k, src) => { const o = g.createShader(k); g.shaderSource(o, src); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) console.error('heart', g.getShaderInfoLog(o)); return o; };
+    const p = g.createProgram(); g.attachShader(p, sh(g.VERTEX_SHADER, 'attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}')); g.attachShader(p, sh(g.FRAGMENT_SHADER, HEART)); g.bindAttribLocation(p, 0, 'a'); g.linkProgram(p); g.useProgram(p);
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    g.viewport(0, 0, w, h); g.clearColor(0, 0, 0, 0); g.uniform2f(g.getUniformLocation(p, 'uR'), w, h); const uB = g.getUniformLocation(p, 'uB');
+    this.sheet = document.createElement('canvas'); this.sheet.width = w * BEATS; this.sheet.height = h; const s = this.sheet.getContext('2d');
+    for (let i = 0; i < BEATS; i++) { g.clear(g.COLOR_BUFFER_BIT); g.uniform1f(uB, i / (BEATS - 1)); g.drawArrays(g.TRIANGLES, 0, 3); s.drawImage(t, i * w, 0); }
+    g.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  draw(b, t, low) { const g = this.g; if (!g) return; g.viewport(0, 0, this.cv.width, this.cv.height); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.uniform1f(this.u.uB, b); g.uniform1f(this.u.uT, t); g.uniform1f(this.u.uLow, low); g.uniform2f(this.u.uR, this.cv.width, this.cv.height); g.drawArrays(g.TRIANGLES, 0, 3); }
+  draw(b, low) {
+    if (!this.sheet) return; const i = Math.round(clamp(b) * (BEATS - 1)), l = Math.round(low * 20); if (i === this.i && l === this.l) return; this.i = i; this.l = l;
+    const c = this.c, w = this.cv.width, h = this.cv.height; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, w, h); c.drawImage(this.sheet, i * w, 0, w, h, 0, 0, w, h);
+    if (l) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = `rgba(0,0,0,${1 - (1 - 0.0175 * l) ** 0.4545})`; c.fillRect(0, 0, w, h); }
+  }
 }
 
 const W = 340, BH = 58, CH = 210, ROWS = 20;
@@ -66,7 +77,7 @@ class BloodBar {
     for (const d of this.drops) { if (d.hang > 0) { d.hang -= dt; d.r = Math.min(d.R, d.r + dt * d.R * 2.4); d.y += dt * 5; } else { d.v += 520 * dt; d.y += d.v * dt; } } this.drops = this.drops.filter((d) => d.y < CH + 20);
     const b = this.phase + (dt * bpm) / 60; if (Math.floor(b) !== Math.floor(this.phase)) { onBeat(); for (let i = 0; i < ROWS; i++) this.vh[i] += 13; } this.phase = b; const t = b % 1; this.beat = Math.exp(-(((t - 0.09) / 0.055) ** 2)) + 0.45 * Math.exp(-(((t - 0.31) / 0.07) ** 2));
     for (const q of this.bub) { q.y -= q.s * dt * (0.6 + this.beat * 0.8); q.w += dt * 3; if (q.y < -0.02 || q.x > 1) Object.assign(q, this.newBub(false)); }
-    this.draw(fx, X0, X1); this.heart.draw(Math.min(1, this.beat), b, clamp(1 - hp / 40));
+    this.draw(fx, X0, X1); this.heart.draw(this.beat, clamp(1 - hp / 40));
   }
   draw(fx, X0, X1) {
     const c = this.c; c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.clearRect(0, 0, W, CH); const Y0 = 5, Y1 = BH - 3, R = 23, edge = (i) => { const y = i / (ROWS - 1) - 0.5; return fx + this.h[i] + this.slope * y * 24 + (y * y - 0.12) * 14; };

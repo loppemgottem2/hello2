@@ -3,7 +3,7 @@ name: Try the app on an emulator
 on:
   push:
     branches: ['claude/**']
-    paths: ['android/**', '.github/workflows/try-app.yml', 'tools/try-app.*']
+    paths: ['android/**', 'index.html', '.github/workflows/try-app.yml', 'tools/try-app.*']
 
 jobs:
   try:
