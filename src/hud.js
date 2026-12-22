@@ -39,7 +39,7 @@ void main(){ vec2 u=(gl_FragCoord.xy-.5*uR)/uR.y; vec3 ro=vec3(u*2.02+vec2(.02,.
 
 // The beat is drawn once into a sheet of frames and its WebGL context dropped. A second live context
 // would cost phones time, and on some it leaks its viewport into the main view.
-const BEATS = 20;
+const BEATS = 14;
 class Heart {
   constructor(cv) {
     this.cv = cv; this.c = cv.getContext('2d'); const w = cv.width, h = cv.height, t = document.createElement('canvas'); t.width = w; t.height = h;

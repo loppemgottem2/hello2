@@ -11,8 +11,8 @@ const state = `(()=>{const g=window.__dbg?.g;return JSON.stringify({screen:['men
 await send('Runtime.enable'); await send('Profiler.enable');
 say(await ev(`(()=>{const c=document.createElement('canvas').getContext('webgl2');const e=c?.getExtension('WEBGL_debug_renderer_info');return [innerWidth,innerHeight,devicePixelRatio,c&&c.getParameter(e?e.UNMASKED_RENDERER_WEBGL:c.RENDERER),document.body.className].join(' | ')})()`));
 await send('Profiler.start'); sh('adb shell input tap 640 457');
-let playing = false; for (let i = 0; i < 40 && !playing; i++) { await wait(4000); const s = await Promise.race([ev(state), wait(1000).then(() => 'busy')]); if (i % 4 === 0 || s !== 'busy') say(s); playing = /"screen":""/.test(s); }
+let playing = false; for (let i = 0; i < 130 && !playing; i++) { await wait(4000); const s = await Promise.race([ev(state), wait(1000).then(() => 'busy')]); if (i % 12 === 0 || s !== 'busy') say(s); playing = /"screen":""/.test(s); }
 const { profile } = (await send('Profiler.stop')) ?? {}; if (profile) { const self = {}, id = Object.fromEntries(profile.nodes.map((q) => [q.id, q.callFrame])); profile.samples.forEach((s, i) => { const k = id[s].functionName + ':' + id[s].lineNumber + ':' + id[s].columnNumber; self[k] = (self[k] || 0) + profile.timeDeltas[i] / 1000; }); say('busiest ms', Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + '=' + v.toFixed(0)).join('  ')); }
 const pic = (f) => execSync(`adb exec-out screencap -p > try/${f}.png`, { shell: '/bin/bash' });
 if (playing) { await wait(8000); pic('p1-playing'); sh('adb shell input swipe 180 540 180 440 4000'); await wait(1500); say('walked', await ev(state)); pic('p2-walked'); sh('adb shell input keyevent BACK'); await wait(3000); say('back', await ev(state)); pic('p3-back'); say('fps', await ev(`new Promise(r=>{let n=0,t=performance.now();const f=()=>{n++;performance.now()-t>8000?r((n/8).toFixed(1)):requestAnimationFrame(f)};f()})`)); }
-say(playing ? 'PLAYS' : 'STUCK'); ws.close(); process.exit(0);
+say(playing ? 'PLAYS' : 'STUCK'); ws.close(); process.exit(playing ? 0 : 1);
