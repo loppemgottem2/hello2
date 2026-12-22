@@ -29,3 +29,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: try, path: try/ }
+      - name: Print the pictures and log
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'P'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob('try/*.png')):
+              try:
+                  i = Image.open(f).convert('RGB'); i.thumbnail((640, 640)); b = io.BytesIO(); i.save(b, 'JPEG', quality=70)
+                  print('PIC', f, base64.b64encode(b.getvalue()).decode())
+              except Exception as e: print('BAD', f, e)
+          P
+          cat try/after-second-back.txt try/log.txt
