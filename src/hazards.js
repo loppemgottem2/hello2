@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mats } from './textures.js';
 import { MAKE } from './items.js';
-import { Silk, cornerWeb, eggs, ivy, fern, creeper, bramble, jungle, body, worms, cells, flotsam, mould } from './decor.js';
+import { Silk, shroud, cornerWeb, eggs, ivy, fern, creeper, bramble, jungle, body, worms, cells, flotsam, mould } from './decor.js';
 import { spawnCritter, spawnClimber, critters, killCritter, swarm } from './critters.js';
 export { killCritter };
 import { H, CEIL, TOP, DOOR_W, WATER_Y, POOL_BOTTOM, wallPoint, wallLen, sideNormal } from './layout.js';
@@ -80,7 +80,7 @@ export function populate(w, g) {
   // corners where something is nesting
   const nest = (a, k) => { const c = cornerWeb(silk(a), a, rng, 1.3); times(3, () => cornerWeb(silk(a), a, rng, 0.9)); const e = haz({ type: 'eggs', x: c.x, y: c.y, z: c.z, r: 0.3, area: a, mesh: eggs(w, c, rng), hp: 1 }); times(k, () => { const q = spawnClimber(w, 'small', a, rng, { x: c.x, y: c.y - 0.3, z: c.z }); if (q) q.nest = true; }); return e; };
   const cosy = away.filter((a) => a.room.kind !== 'pool'); times(n(1, 2), () => nest(rng.pick(cosy), n(3, 6)));
-  for (const a of plain) if (a.zone.theme === 'webs') { spin(a, 5); times(4, () => nest(a, 2)); const r = a.room; times(5, () => { const t = rng.range(0, 3.14), q = w.freeSpot(a, 0.4, { mark: false }); if (q) web(V(q.x, a.y + 1.3, q.z), V(Math.cos(t), 0, Math.sin(t)), rng.range(1.5, 2.2), 0.7); }); spawnClimber(w, 'big', a, rng); spawnClimber(w, 'big', a, rng); times(5, () => { const p = w.freeSpot(a, 0.2, { mark: false }); if (p) haz({ type: 'eggs', x: p.x, y: p.y + 0.06, z: p.z, r: 0.25, area: a, mesh: eggs(w, V(p.x, p.y + 0.09, p.z), rng, 14), hp: 1 }); }); }
+  for (const a of plain) if (a.zone.theme === 'webs') { { const S = new Silk(w, a); shroud(S, a, rng); S.done(); } spin(a, 5); times(4, () => nest(a, 2)); const r = a.room; times(5, () => { const t = rng.range(0, 3.14), q = w.freeSpot(a, 0.4, { mark: false }); if (q) web(V(q.x, a.y + 1.3, q.z), V(Math.cos(t), 0, Math.sin(t)), rng.range(1.5, 2.2), 0.7); }); spawnClimber(w, 'big', a, rng); spawnClimber(w, 'big', a, rng); times(5, () => { const p = w.freeSpot(a, 0.2, { mark: false }); if (p) haz({ type: 'eggs', x: p.x, y: p.y + 0.06, z: p.z, r: 0.25, area: a, mesh: eggs(w, V(p.x, p.y + 0.09, p.z), rng, 14), hp: 1 }); }); }
   for (const S of silks.values()) S.done();
 
   // ---- mould and green things ----
@@ -253,8 +253,9 @@ function leaks(w, g, dt) {
   }
 }
 function fire(h, w, g, dt, d, same) {
-  const { pl, s, fx, a } = g; h.life -= dt; if (h.life <= 0) { h.dead = true; h.loop?.gain(0); return; } const k = Math.min(1, h.life / 3, (h.max - h.life) * 2 + 0.2); h.k = k; h.loop = h.loop || a.loop({ kind: 'rumble', pos: h }); h.loop?.gain(0.12 * k); if (Math.random() < dt * 7) a.burst({ f: rnd(900, 2600), dur: 0.03, vol: 0.09, pos: h });
-  h.acc = (h.acc || 0) + dt * (g.lowFx ? 20 : 42) * k * Math.min(2, 0.6 + h.r); while (h.acc >= 1) { h.acc--; const t = rnd(6.28), q = Math.sqrt(rnd()) * h.r * 0.8, x = h.x + Math.cos(t) * q, z = h.z + Math.sin(t) * q; fx.add({ x, y: h.y + 0.05, z, vx: rnd(-0.15, 0.15), vy: rnd(0.9, 2), vz: rnd(-0.15, 0.15), life: rnd(0.35, 0.8), s0: rnd(0.16, 0.3), s1: 0.03, a: 0.55, glow: 1, r: 3.4, gr: rnd(0.9, 1.5), b: 0.25 }); if (Math.random() < 0.16) fx.add({ x, y: h.y + 0.9, z, vx: rnd(-0.1, 0.1), vy: 0.8, vz: rnd(-0.1, 0.1), life: 3, s0: 0.3, s1: 1.5, a: 0.3, r: 0.07, gr: 0.065, b: 0.06, zone: h.zone }); }
+  const { pl, s, fx, a } = g; h.life -= dt; if (h.life <= 0) { h.dead = true; if (h.fm) { w.group.remove(h.fm); h.fm.geometry.dispose(); } h.loop?.gain(0); return; } const k = Math.min(1, h.life / 3, (h.max - h.life) * 2 + 0.2); h.k = k; h.loop = h.loop || a.loop({ kind: 'rumble', pos: h }); h.loop?.gain(0.12 * k); if (Math.random() < dt * 7) a.burst({ f: rnd(900, 2600), dur: 0.03, vol: 0.09, pos: h });
+  if (!h.fm) { const n = Math.round(5 + h.r * 7), P = [], F = [], I = []; for (let i = 0; i < n; i++) { const t = i * 2.4, q = Math.sqrt((i + 0.4) / n) * h.r * 0.85, sz = rnd(0.55, 0.95) * (1.15 - 0.5 * (i / n)); for (let y = 0; y <= 1; y++) for (const x of [-1, 1]) { P.push(x, y, 0); F.push(Math.cos(t) * q, 0.01, Math.sin(t) * q, sz); } const o = i * 4; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute('fl', new THREE.Float32BufferAttribute(F, 4)); ge.setIndex(I); const m = new THREE.Mesh(ge, mats.flame.clone()); m.material.uniforms.uT = mats.flame.uniforms.uT; m.position.set(h.x, h.y, h.z); m.frustumCulled = false; m.renderOrder = 5; w.group.add(m); h.fm = m; } h.fm.material.uniforms.uK.value = k;
+  h.acc = (h.acc || 0) + dt * (g.lowFx ? 5 : 11) * k * Math.min(2, 0.6 + h.r); while (h.acc >= 1) { h.acc--; const t = rnd(6.28), q = Math.sqrt(rnd()) * h.r * 0.8, x = h.x + Math.cos(t) * q, z = h.z + Math.sin(t) * q; fx.add({ x, y: h.y + 0.05, z, vx: rnd(-0.15, 0.15), vy: rnd(0.9, 2), vz: rnd(-0.15, 0.15), life: rnd(0.7, 1.5), s0: rnd(0.012, 0.024), s1: 0.004, a: 0.9, glow: 1, r: 3.4, gr: rnd(0.9, 1.5), b: 0.25 }); if (Math.random() < 0.55) fx.add({ x, y: h.y + 0.9, z, vx: rnd(-0.1, 0.1), vy: 0.8, vz: rnd(-0.1, 0.1), life: 3, s0: 0.3, s1: 1.5, a: 0.3, r: 0.07, gr: 0.065, b: 0.06, zone: h.zone }); }
   if (same && d < h.r + 0.2) { s.hurt(11 * dt, 'fire'); s.warm(17 * dt, 'Fire'); s.say('fire', 'You are on fire', 3, 'bad'); } else if (same && d < h.r + 2) { s.warm(2.4 * dt, 'Standing by a fire'); s.raw('breathe', 2 * dt, 'Smoke'); }
   h.tick = (h.tick || 0) - dt; if (h.tick <= 0) { h.tick = 0.5; g.spark(h, 0.35, h.r + 0.5); }
 }

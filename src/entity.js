@@ -38,7 +38,7 @@ export class Entity {
       else { palm.scale.set(1.05, 0.75, 2.5); palm.position.z = -0.07; }
       this.g.add(m, m2, top, mid, tip); this.limbs.push({ s, kind, m, m2, top, mid, tip });
     }
-    g.add(this.torso, this.head); g.traverse((o) => { o.frustumCulled = false; }); world.group.add(g); g.visible = false; this.pos = V(); this.yaw = 0;
+    g.add(this.torso, this.head); g.traverse((o) => { o.frustumCulled = false; }); world.group.add(g); g.userData.keep = true; g.visible = false; this.pos = V(); this.yaw = 0;
   }
   hide(spot) { this.spot = spot; this.state = 'hidden'; this.seen = 0; spot.seen = false; spot.hits = 0; spot.openedBy = null; this.pose(0); }
   // ---- watching you: it leaves its hole, finds a corner or a dark far end of the room, and stares.
