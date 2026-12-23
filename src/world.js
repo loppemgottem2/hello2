@@ -189,8 +189,7 @@ export class World {
       }
     }
     const some = [...this.zones.values()].filter((z) => !z.room.dbl && z.room.id !== L.spawn), roomy = rng.shuffle(some.filter((z) => z.kind !== 'corridor'));
-    for (const z of this.zones.values()) if (rng.chance(z.room.dbl ? 0.2 : 0.38) && z.room.kind !== 'atrium') this.b.clean.add(z.key); // the main hall is always the rusty one with the grey floor
-    for (const z of this.zones.values()) if (z.room.kind === 'atrium') z.floor = 'concrete';
+    for (const z of this.zones.values()) if (rng.chance(z.room.dbl ? 0.2 : 0.38)) this.b.clean.add(z.key);
     if (rng.chance(0.06) && roomy.length) { const z = roomy.pop(); z.theme = 'jungle'; z.air = 'mist'; }
     if (rng.chance(0.09) && roomy.length) { const z = roomy.pop(); z.theme = 'webs'; if (z.air === 'gas') z.air = 'dusty'; }
     for (const z of some) if (z.level === 0 && !z.theme && rng.chance(0.075)) { z.flood = rng.pick([rng.range(0.05, 0.12), rng.range(0.14, 0.24), rng.range(0.26, 0.38)]); z.murk = rng.pick(['clear', 'silt', 'worms', 'trash', 'worms', 'silt']); }

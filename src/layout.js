@@ -79,7 +79,7 @@ function attempt(rng) {
     while (h < th && free(x, z, w, h + 1)) h++;
     let run2 = h; while (free(x, z, w, run2 + 1)) run2++;
     if (run2 - h === 1 && h < 4 && !(w === 1 && h === 1)) h++;
-    add(x, z, w, h, { kind: 'room' });
+    add(x, z, w, h, { kind: 'room', fresh: big !== 'no' && (w > 4 || w * h === 1) }); // fresh: a size 1.0.0 never had
   }
 
   // Every cell edge shared by two rooms, grouped by pair.
@@ -228,7 +228,7 @@ function attempt(rng) {
     const mk = () => rng.weighted({ clear: 46, foggy: 12, steamy: 9, dusty: 16, smog: 7, pollen: 6, gas: 1.4 });
     r.air = [mk(), mk()];
     if (r.dbl) r.air = [rng.pick(['clear', 'clear', 'foggy']), 'clear'];
-    if (r.id === spawn.id || r.kind === 'pool') r.air[0] = 'clear';
+    if (r.id === spawn.id) r.air[0] = 'clear';
   }
 
   return { rooms, own, doors, stairs, atrium, pool: poolInfo, spawn: spawn.id, rng };
