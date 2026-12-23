@@ -72,7 +72,7 @@ export class Player {
     this.cam.position.copy(this.eyePos); if (this.flip && !down) this.flip = 0; const fl = this.flip ? -Math.min(1, (this.tumbleMax - this.tumble) / 0.8) * 6.283 : 0; if (this.headless) { this.hl = (this.hl || 0) + dt; this.cam.position.y -= Math.min(0.24, this.hl * this.hl * 3); this.roll += dt * 7 * Math.max(0, 1 - this.hl * 0.8); this.body.g && (this.body.g.visible = false); } this.cam.rotation.set(this.pitch + this.kick * 0.06 + tm * 0.3 + fl, this.yaw, this.roll, 'YXZ'); this.cam.updateMatrixWorld();
     this.cam.getWorldDirection(this.fwd);
     // footsteps
-    if (this.ground && !swim && this.walk > 0.3) { this.stepAcc += spd * dt; const st = this.running ? 1.25 : this.crouch ? 0.7 : 0.82; if (this.stepAcc > st) { this.stepAcc = 0; this.a.step(this.soft ? 'lino' : this.wetFeet ? 'water' : this.surface, this.prone ? 0.2 : this.crouch ? 0.35 : this.running ? 1.5 : 1); this.onStep?.(); } }
+    if (this.ground && !swim && this.walk > 0.3) { this.stepAcc += spd * dt; const st = this.running ? 1.25 : this.crouch ? 0.7 : 0.82; if (this.stepAcc > st) { this.stepAcc = 0; this.a.step(this.soft ? 'smooth' : this.wetFeet ? 'water' : this.surface, this.prone ? 0.2 : this.crouch ? 0.35 : this.running ? 1.5 : 1); this.onStep?.(); } }
     this.body.update(dt);
   }
   swimStep(dt, inp, mx, mz, sp, lad) {
@@ -101,7 +101,7 @@ export class Player {
       const g = w.groundAt(p.x, p.z, p.y, this.ground ? 0.46 : 0.14);
       if (v.y <= 0 && (p.y <= g.y || (wasGround && this.ground && p.y - g.y < 0.34 && !this.swim))) {
         if (p.y < g.y - 0.01 && this.ground) this.eye -= Math.min(0.25, (g.y - p.y) * 0.8);
-        p.y = g.y; if (!this.ground) this.land(this.fallTop - g.y); v.y = 0; this.ground = true; this.floorCol = g.c; this.surface = g.c?.mat === 'wood' ? 'wood' : g.c?.mat === 'lino' ? 'lino' : ['metal', 'pipe', 'duct', 'tank'].includes(g.c?.mat) ? 'metal' : 'concrete';
+        p.y = g.y; if (!this.ground) this.land(this.fallTop - g.y); v.y = 0; this.ground = true; this.floorCol = g.c; this.surface = g.c?.mat === 'wood' ? 'wood' : g.c?.mat === 'smooth' ? 'smooth' : ['metal', 'pipe', 'duct', 'tank'].includes(g.c?.mat) ? 'metal' : 'concrete';
       } else { if (this.ground) this.fallTop = p.y; this.ground = false; this.fallTop = Math.max(this.fallTop, p.y); }
       const c = w.ceilingAt(p.x, p.z, p.y + 0.9); if (p.y + tall > c && v.y > 0) { v.y = 0; p.y = Math.min(p.y, c - tall); }
     }

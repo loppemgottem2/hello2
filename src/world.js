@@ -174,7 +174,7 @@ export class World {
       if (zoneHere) {
         const kind = r.kinds[level];
         const wall = kind === 'pool' ? 'tile' : kind === 'lab' ? rng.pick(['tile', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
-        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'lino', 'lino', 'smooth']);
+        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'smooth', 'smooth']);
         this.zones.set(k, {
           key: k, room: r, level, kind, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: level * H, y1: r.dbl ? TOP : level ? TOP : CEIL,
           lights: [], air: r.air[level], wall, dado: wall === 'brick' || wall === 'tile' ? null : 'dado', floor, visited: false,
@@ -188,7 +188,8 @@ export class World {
       }
     }
     const some = [...this.zones.values()].filter((z) => !z.room.dbl && z.room.id !== L.spawn), roomy = rng.shuffle(some.filter((z) => z.kind !== 'corridor'));
-    for (const z of this.zones.values()) if (rng.chance(z.room.dbl ? 0.2 : 0.38)) this.b.clean.add(z.key);
+    for (const z of this.zones.values()) if (rng.chance(z.room.dbl ? 0.2 : 0.38) && z.room.kind !== 'atrium') this.b.clean.add(z.key); // the main hall is always the rusty one with the grey floor
+    for (const z of this.zones.values()) if (z.room.kind === 'atrium') z.floor = 'concrete';
     if (rng.chance(0.06) && roomy.length) { const z = roomy.pop(); z.theme = 'jungle'; z.air = 'mist'; }
     if (rng.chance(0.09) && roomy.length) { const z = roomy.pop(); z.theme = 'webs'; if (z.air === 'gas') z.air = 'dusty'; }
     for (const z of some) if (z.level === 0 && !z.theme && rng.chance(0.075)) { z.flood = rng.pick([rng.range(0.05, 0.12), rng.range(0.14, 0.24), rng.range(0.26, 0.38)]); z.murk = rng.pick(['clear', 'silt', 'worms', 'trash', 'worms', 'silt']); }
@@ -329,7 +330,7 @@ export class World {
         if (!(r.dbl && (level === 1 || r.kind === 'pool'))) {
           const h = this.floorHoles.get(`${cx},${cz},${level}`);
           b.face(zone.floor, V(x0, y0, z1), V(1, 0, 0), V(0, 0, -1), C, C, h && { u0: h.x0 - x0, u1: h.x1 - x0, v0: z1 - h.z1, v1: z1 - h.z0 }, 0.8);
-          const bot = level ? CEIL : -1.2, m = zone.floor === 'wood' ? 'wood' : zone.floor === 'lino' ? 'lino' : zone.floor === 'plate' ? 'metal' : 'concrete';
+          const bot = level ? CEIL : -1.2, m = zone.floor === 'wood' ? 'wood' : zone.floor === 'smooth' ? 'smooth' : zone.floor === 'plate' ? 'metal' : 'concrete';
           if (!h) this.col(x0, bot, z0, x1, y0, z1, m);
           else {
             this.col(x0, bot, z0, h.x0, y0, z1, m); this.col(h.x1, bot, z0, x1, y0, z1, m);
@@ -1022,7 +1023,7 @@ export class World {
     const p = this.place(a, 2, 0.75, { wall: true }); if (!p) return;
     const { rng, b } = this, f = this.frame(p);
     f.box('plate', -0.98, 0.86, -0.36, 0.98, 0.91, 0.36); for (const x of [-0.93, 0.93]) for (const z of [-0.32, 0.32]) f.box('rust', x - 0.03, 0, z - 0.03, x + 0.03, 0.86, z + 0.03);
-    f.box('rust', -0.95, 0.25, -0.33, 0.95, 0.28, 0.33); f.box('rust', 0.55, 0.91, -0.1, 0.8, 1.08, 0.1); f.tube('pipe', [0.67, 1.0, 0.1], [0.67, 1.0, 0.34], 0.02);
+    f.box('plate', -0.95, 0.25, -0.33, 0.95, 0.28, 0.33); f.box('rust', 0.55, 0.91, -0.1, 0.8, 1.08, 0.1); f.tube('pipe', [0.67, 1.0, 0.1], [0.67, 1.0, 0.34], 0.02);
     for (let i = 0; i < 6; i++) { const q = f.pt(rng.range(-0.9, 0.4), 0.93, rng.range(-0.3, 0.3)); b.boxAt(rng.pick(['rust', 'pipe', 'wood']), q.x, q.y, q.z, rng.range(0.05, 0.25), 0.04, rng.range(0.03, 0.09), rng.range(0, 3)); }
     f.surf(-0.5, 0.91, 0.12); f.surf(0.2, 0.91, 0.15);
     this.nook(a, f.col(-0.98, 0, -0.36, 0.98, 0.91, 0.36, 'metal'), f, [rng.range(-0.5, 0.5), 0.55, -0.02], [0, 0.1, 1], 0.72, 0.4);

@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { mats } from './textures.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, lino: 2.4, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, floorOld: 2.4 };
+const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, smooth: 3, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, plateOld: 1.6 };
 // What a room that never rusted is made of instead.
-export const CLEAN = { rust: 'pipeOld', pipe: 'pipeOld', plaster: 'plasterOld', plasterBlue: 'plasterOld', brick: 'plasterOld', plate: 'floorOld', concrete: 'concrete', shell: 'shellOld' };
+export const CLEAN = { rust: 'pipeOld', pipe: 'pipeOld', plaster: 'plasterOld', plasterBlue: 'plasterOld', brick: 'plasterOld', plate: 'plateOld', concrete: 'concrete', shell: 'shellOld' };
 
 export class Builder {
   constructor() { this.buckets = new Map(); this.zone = 0; this.clean = new Set(); }
@@ -141,7 +141,7 @@ export class Builder {
       if (!mat) throw new Error('no material ' + b.mat);
       const m = new THREE.Mesh(g, mat);
       m.castShadow = !mat.transparent; m.receiveShadow = true;
-      m.userData.zone = b.zone; m.matrixAutoUpdate = false;
+      m.userData.zone = b.zone; m.matrixAutoUpdate = false; g.computeBoundingBox(); m.userData.box = g.boundingBox;
       if (mat.transparent) m.renderOrder = 1;
       scene.add(m); out.push(m);
     }

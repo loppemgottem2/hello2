@@ -5,6 +5,8 @@
 import { rnd, clamp } from './util.js';
 
 const QUIET = 0.004, VOICES = 40, LOOPS = 6;
+// Loud sounds at the ear are held back: past 0.4 only a third of the rest gets through.
+const tame = (v) => (v > 0.4 ? (0.4 + (v - 0.4) * 0.33) / v : 1);
 // One-pole filters on plain arrays.
 const low = (a, f, sr) => { const k = 1 - Math.exp((-6.283 * f) / sr); let y = 0; for (let i = 0; i < a.length; i++) a[i] = y += (a[i] - y) * k; return a; };
 const high = (a, f, sr) => { const k = 1 - Math.exp((-6.283 * f) / sr); let y = 0; for (let i = 0; i < a.length; i++) { y += (a[i] - y) * k; a[i] -= y; } return a; };
@@ -23,11 +25,13 @@ export class Audio {
     this.want = true; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
     if (this.ctx) { this.wake(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const c = (this.ctx = new AC({ latencyHint: 0.05 }));
+    const c = (this.ctx = new AC({ latencyHint: 0.1 }));
     this.out = c.createGain(); this.out.gain.value = 0; this.out.connect(c.destination);
-    const comp = c.createDynamicsCompressor(); comp.threshold.value = -11; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2; comp.connect(this.out);
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -11; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.3; comp.connect(this.out);
     this.water = c.createBiquadFilter(); this.water.type = 'lowpass'; this.water.frequency.value = 18000; this.water.connect(comp);
     this.bus = c.createGain(); this.bus.gain.value = 2.8; this.bus.connect(this.water);
+    // The building, tension and machines go round the limiter, so a bang cannot push them down and let them swell back.
+    this.water2 = c.createBiquadFilter(); this.water2.type = 'lowpass'; this.water2.frequency.value = 18000; this.water2.connect(this.out); this.bed = c.createGain(); this.bed.gain.value = 4.2; this.bed.connect(this.water2);
     this.rev = c.createConvolver(); const rg = c.createGain(); rg.gain.value = 0.8; this.rev.connect(rg); rg.connect(this.bus);
     this.wake();
     c.onstatechange = () => { if (this.want && c.state !== 'running' && !document.hidden) this.wake(); };
@@ -37,7 +41,7 @@ export class Audio {
   // Work out the long sounds. Slow, so it runs behind the loading screen.
   bake() {
     if (!this.ctx || this.ok) return; const c = this.ctx, sr = c.sampleRate, buf = (...ch) => { const b = c.createBuffer(ch.length, ch[0].length, sr); ch.forEach((d, i) => b.getChannelData(i).set(d)); return b; };
-    const ir = () => { const n = Math.floor(sr * 1.7), a = white(n); let l = 0; for (let i = 0; i < n; i++) { const t = i / n; l += (a[i] - l) * (0.65 - 0.55 * t); a[i] = l * (1 - t) ** 3; } return a; }; this.rev.buffer = buf(ir(), ir());
+    const ir = () => { const n = Math.floor(sr * 1.4), a = white(n); let l = 0; for (let i = 0; i < n; i++) { const t = i / n; l += (a[i] - l) * (0.65 - 0.55 * t); a[i] = l * (1 - t) ** 3; } return a; }; this.rev.buffer = buf(ir(), ir());
     const nl = sr * 2, m = Math.floor(sr * 0.25); this.noise = buf(white(nl)); this.brown = buf(seam(level(low(white(nl + m), 60, sr), 0.24), m));
     // struck metal at 100 Hz: inharmonic partials that die away, a bright and a dull one, three of each
     this.bars = [1, 0.4].map((br) => [0, 1, 2].map(() => { const n = Math.floor(sr * 2.4), a = new Float32Array(n); [1, 2.32, 3.1, 4.25, 6.63, 9.38].forEach((r, i) => { const w = (6.2832 * 100 * r * rnd(0.985, 1.015)) / sr, v = (0.5 * (i ? br : 1)) / (1 + i * 0.8), k = Math.exp((-9.2 * (1 + i * 0.55)) / (2.4 * sr)); let e = v; for (let j = 0; j < n; j++) { a[j] += Math.sin(w * j) * e * Math.min(1, j / 80); e *= k; } }); const m2 = Math.floor(sr * 0.012), z = high(white(m2), 900, sr); for (let j = 0; j < m2; j++) a[j] += z[j] * 0.5 * (1 - j / m2) ** 2; return buf(a); }));
@@ -45,16 +49,16 @@ export class Audio {
     const pn = Math.floor(sr * 0.95), pa = new Float32Array(pn), th = level(low(low(white(pn), 130, sr), 260, sr), 1), hs = level(high(low(white(pn), 900, sr), 350, sr), 1), cl = this.bars[1][0].getChannelData(0); for (let j = 0; j < pn; j++) { const q = j / sr; pa[j] = th[j] * 0.42 * Math.exp(-q * 16) * Math.min(1, q * 200) + cl[Math.floor(j * 0.66)] * 0.3 * Math.exp(-q * 9) + hs[j] * 0.07 * Math.max(0, 1 - Math.abs(q - 0.55) / 0.2) ** 2; } this.stroke = buf(pa);
     // the building: deep drone, air moving in the ducts and a faint electric whine, wide in stereo
     const N = sr * 11, M = sr, room = () => { const a = level(low(low(white(N + M), 150, sr), 220, sr), 0.055); for (const [f, v, l] of [[41, 0.035, 0.09], [61.7, 0.026, 0.05], [82.6, 0.02, 0.12], [123.5, 0.018, 0.07], [247, 0.007, 0.11]]) mix(a, sine(N + M, f * rnd(0.998, 1.002), sr, v, l)); const air = level(high(high(low(low(white(N + M), 900, sr), 1300, sr), 260, sr), 320, sr), 0.017), q = rnd(6); for (let i = 0; i < air.length; i++) a[i] += air[i] * (1 + 0.55 * Math.sin((0.35 * i) / sr + q) + 0.25 * Math.sin((1.13 * i) / sr)); return seam(a, M); };
-    const play = (b, g) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.connect(g); n.start(); }; const amb = c.createGain(); amb.gain.value = 0.26; amb.connect(this.bus); play(buf(room(), room()), amb);
+    const play = (b, g) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.connect(g); n.start(); }; const amb = c.createGain(); amb.gain.value = 0.26; amb.connect(this.bed); play(buf(room(), room()), amb);
     // tension, raised by the game
-    const T = sr * 7, tn = new Float32Array(T + M); for (const f of [58, 61.5, 116.5, 233.9, 466]) mix(tn, saw(T + M, f, sr), f > 300 ? 0.4 : 1); this.tense = c.createGain(); this.tense.gain.value = 0; this.tense.connect(this.bus); play(buf(seam(level(low(tn, 700, sr), 0.24), M)), this.tense);
+    const T = sr * 7, tn = new Float32Array(T + M); for (const f of [58, 61.5, 116.5, 233.9, 466]) mix(tn, saw(T + M, f, sr), f > 300 ? 0.4 : 1); this.tense = c.createGain(); this.tense.gain.value = 0; this.tense.connect(this.bed); play(buf(seam(level(low(tn, 700, sr), 0.24), M)), this.tense);
     const L = sr * 3, S = Math.floor(sr * 0.3); this.beds = { steam: buf(high(white(L), 2000, sr)), rumble: buf(seam(mix(level(low(white(L + S), 70, sr), 0.24), level(high(low(white(L + S), 500, sr), 200, sr), 0.07)), S)), hum: buf(seam(level(low(mix(saw(L + S, 100, sr), saw(L + S, 200.4, sr)), 900, sr), 0.42), S)), buzz: buf(seam(level(low(mix(saw(L + S, 590, sr, (t) => 40 * Math.sin(t * 31)), saw(L + S, 623, sr, (t) => 40 * Math.sin(t * 47))), 2600, sr), 0.6), S)) };
     this.ok = true;
   }
   get gain() { return this.muted ? 0 : 0.95; }
   // Damaged ears: everything goes dull.
-  muffle(k) { if (this.under || !this.water || Math.abs(k - (this.muf || 0)) < 0.03) return; this.muf = k; this.water.frequency.setTargetAtTime(18000 * Math.pow(0.026, k), this.t, 0.15); }
-  fade(v, k = 0.04) { if (!this.out) return; const p = this.out.gain, t = this.t; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, k); }
+  muffle(k) { if (this.under || !this.water || Math.abs(k - (this.muf || 0)) < 0.03) return; this.muf = k; for (const w of [this.water, this.water2]) w.frequency.setTargetAtTime(18000 * Math.pow(0.026, k), this.t, 0.15); }
+  fade(v, k = 0.04) { if (!this.out) return; const p = this.out.gain, t = this.t; const now = p.value; p.cancelScheduledValues(t); p.setValueAtTime(now, t); p.setTargetAtTime(v, t, k); }
   wake() { this.want = true; clearTimeout(this.slp); const c = this.ctx; if (!c) return; const go = () => this.want && this.fade(this.gain, 0.08); c.resume().then(go, () => {}); } // always ask: a context that is about to stop still says it is running
   // Fade before stopping: cutting a running sound dead is a loud click.
   sleep() { this.want = false; if (!this.ctx) return; this.fade(0, 0.03); clearTimeout(this.slp); this.slp = setTimeout(() => { if (!this.want) this.ctx.suspend(); }, 200); }
@@ -63,25 +67,25 @@ export class Audio {
   setTension(v) { if (this.ok && Math.abs(v - (this.tv || 0)) > 0.004) { this.tv = v; this.tense.gain.setTargetAtTime(v, this.t, 0.6); } }
   listener(p, f, under) {
     if (!this.ok) return; this.lp = p; this.f = f;
-    if (under !== this.under) { this.muf = 0; this.under = under; this.water.frequency.setTargetAtTime(under ? 420 : 18000, this.t, 0.08); }
+    if (under !== this.under) { this.muf = 0; this.under = under; for (const w of [this.water, this.water2]) w.frequency.setTargetAtTime(under ? 420 : 18000, this.t, 0.08); }
     const t = this.t; if (t < this.pt && this.pt - t < 1) return; this.pt = t + 0.07; // turn what is already sounding with the head
     this.live = this.live.filter((v) => v.end > t); for (const v of this.live) this.aim(v);
-    const L = this.loops; for (const l of L) l.now = l.v * this.hear(l.pos, l.ref, l.roll).g; L.slice().sort((a, b) => b.now - a.now).forEach((l, i) => l.run(i < LOOPS && l.now > (l.src ? QUIET * 0.6 : QUIET)));
+    const L = this.loops; for (const l of L) l.now = l.v * this.hear(l.pos, l.ref, l.roll).g; L.slice().sort((a, b) => b.now * (b.src ? 1.4 : 1) - a.now * (a.src ? 1.4 : 1)).forEach((l, i) => l.run(i < LOOPS && l.now > (l.src ? QUIET * 0.6 : QUIET)));
   }
   // Loudness and side of a place, from where the player stands and looks.
   hear(q, ref = 2, roll = 1.1) {
     const x = q.x - this.lp.x, y = q.y - this.lp.y, z = q.z - this.lp.z, d = Math.hypot(x, y, z), h = Math.hypot(this.f.x, this.f.z) || 1, k = 1 / Math.max(d, 0.8);
     return { d, g: ref / (ref + roll * Math.max(0, d - ref)), pan: clamp((x * -this.f.z + z * this.f.x) / h * k, -1, 1) * 0.85, back: clamp((-(x * this.f.x + z * this.f.z) / h) * k) };
   }
-  aim(v) { const h = this.hear(v.pos, v.ref, v.roll), t = this.t; if (Math.abs(h.pan - v.pan) > 0.02) { v.pan = h.pan; v.p.pan?.setTargetAtTime(h.pan, t, 0.04); } const g = h.g * (1 - 0.25 * h.back); if (Math.abs(g - v.g) > v.g * 0.05) { v.g = g; v.n.gain.setTargetAtTime(g, t, 0.05); } }
+  aim(v) { const h = this.hear(v.pos, v.ref, v.roll), t = this.t; if (Math.abs(h.pan - v.pan) > 0.02) { v.pan = h.pan; v.p.pan?.setTargetAtTime(h.pan, t, 0.04); } const g = h.g * (1 - 0.25 * h.back) * v.k; if (Math.abs(g - v.g) > v.g * 0.05) { v.g = g; v.n.gain.setTargetAtTime(g, t, 0.05); } }
   side(pan) { const c = this.ctx; if (!c.createStereoPanner) return c.createGain(); const p = c.createStereoPanner(); p.pan.value = pan; return p; }
   // Where a sound goes: the bus and the echo, placed and muffled by walls if `pos` is given. Null when it would not be heard.
   dest(pos, wet = 0.35, vol = 1, dur = 1, o = {}) {
-    if (this.voices > VOICES && vol < 0.25) return null; const c = this.ctx, g = c.createGain(); let end = g;
+    if (this.voices > VOICES && vol < 0.25) return null; const c = this.ctx, g = c.createGain(); let end = g, k = tame(vol); g.gain.value = k;
     if (pos) {
-      const h = this.hear(pos, o.ref, o.roll); if (h.g * vol < QUIET) return null; g.gain.value = h.g * (1 - 0.25 * h.back); const p = this.side(h.pan);
+      const h = this.hear(pos, o.ref, o.roll); if (h.g * vol < QUIET) return null; k = tame(h.g * vol); g.gain.value = h.g * (1 - 0.25 * h.back) * k; const p = this.side(h.pan);
       const wall = this.blocked?.(pos); if (wall || (o.near && h.back > 0.3)) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = wall ? o.muff || 1100 : 3200; g.connect(f); f.connect(p); } else g.connect(p);
-      end = p; if (dur > 0.4 || o.near) this.live.push({ pos, ref: o.ref, roll: o.roll, p, n: g, g: g.gain.value, pan: h.pan, end: this.t + dur + 0.2 });
+      end = p; if (dur > 0.4 || o.near) this.live.push({ pos, ref: o.ref, roll: o.roll, p, n: g, k, g: g.gain.value, pan: h.pan, end: this.t + dur + 0.2 });
     }
     end.connect(this.bus); g.off = [g, end]; if (wet > 0.02) { const s = c.createGain(); s.gain.value = wet; end.connect(s); s.connect(this.rev); g.off.push(s); }
     return g;
@@ -119,7 +123,7 @@ export class Audio {
   // ---- named effects ----
   step(s, k = 1) {
     if (!this.ok) return; const v = 0.2 * k;
-    if (s === 'metal') { this.metal({ f: rnd(95, 150), vol: v * 0.9, dur: 0.35, wet: 0.4, bright: 0.5 }); this.burst({ f: 420, dur: 0.06, vol: v, q: 0.8 }); } else if (s === 'wood') { this.tone({ f: rnd(85, 120), f2: 60, dur: 0.12, vol: v * 1.6 }); this.burst({ f: 700, dur: 0.05, vol: v * 0.7 }); if (Math.random() < 0.15) this.creak(undefined, 0.05); } else if (s === 'lino') { this.burst({ f: rnd(150, 210), dur: 0.06, vol: v * 0.62, q: 0.6, wet: 0.1 }); this.burst({ f: rnd(900, 1500), dur: 0.035, vol: v * 0.13, at: 0.015, wet: 0.05 }); } else if (s === 'water') { this.burst({ f: 900, dur: 0.18, vol: v * 1.7, q: 0.5, sweep: 0.5 }); this.burst({ f: 2600, dur: 0.12, vol: v * 0.7, at: 0.05 }); } else { this.burst({ f: rnd(240, 340), dur: 0.07, vol: v * 1.6, q: 0.7 }); this.burst({ f: rnd(2200, 3400), dur: 0.05, vol: v * 0.45, at: 0.02 }); }
+    if (s === 'metal') { this.metal({ f: rnd(95, 150), vol: v * 0.9, dur: 0.35, wet: 0.4, bright: 0.5 }); this.burst({ f: 420, dur: 0.06, vol: v, q: 0.8 }); } else if (s === 'wood') { this.tone({ f: rnd(85, 120), f2: 60, dur: 0.12, vol: v * 1.6 }); this.burst({ f: 700, dur: 0.05, vol: v * 0.7 }); if (Math.random() < 0.15) this.creak(undefined, 0.05); } else if (s === 'smooth') { this.burst({ f: rnd(150, 210), dur: 0.06, vol: v * 0.62, q: 0.6, wet: 0.1 }); this.burst({ f: rnd(900, 1500), dur: 0.035, vol: v * 0.13, at: 0.015, wet: 0.05 }); } else if (s === 'water') { this.burst({ f: 900, dur: 0.18, vol: v * 1.7, q: 0.5, sweep: 0.5 }); this.burst({ f: 2600, dur: 0.12, vol: v * 0.7, at: 0.05 }); } else { this.burst({ f: rnd(240, 340), dur: 0.07, vol: v * 1.6, q: 0.7 }); this.burst({ f: rnd(2200, 3400), dur: 0.05, vol: v * 0.45, at: 0.02 }); }
   }
   creak(pos, vol = 0.12) { if (!this.ok) return; const f = rnd(180, 420); for (let i = 0; i < 9; i++) this.tone({ f: f * rnd(0.9, 1.15), type: 'sawtooth', dur: 0.05, vol: vol * rnd(0.4, 1), at: i * rnd(0.03, 0.06), pos, lp: 1500 }); }
   glass(vol = 0.2, pos) { for (let i = 0; i < 6; i++) this.tone({ f: rnd(2600, 7000), dur: rnd(0.05, 0.2), vol: vol * rnd(0.2, 0.6), at: i * rnd(0.01, 0.04), pos }); this.burst({ f: 5200, dur: 0.12, vol, pos, q: 0.6 }); }
@@ -151,7 +155,7 @@ export class Audio {
     const h = { pos, v: 0, now: 0, ref: 1.6, roll: 1.6, src: null, gain: (v) => { h.v = v; }, move: (q) => { h.pos = q; },
       run: (on) => {
         const c = this.ctx, t = this.t;
-        if (on && !h.src) { const e = this.hear(h.pos, h.ref, h.roll); h.src = c.createBufferSource(); h.src.buffer = this.beds[kind] || this.beds.hum; h.src.loop = true; h.g = c.createGain(); h.g.gain.value = 0; h.p = this.side(e.pan); h.src.connect(h.g); h.g.connect(h.p); h.p.connect(this.bus); h.src.start(t, rnd(1)); }
+        if (on && !h.src) { const e = this.hear(h.pos, h.ref, h.roll); h.src = c.createBufferSource(); h.src.buffer = this.beds[kind] || this.beds.hum; h.src.loop = true; h.g = c.createGain(); h.g.gain.value = 0; h.p = this.side(e.pan); h.src.connect(h.g); h.g.connect(h.p); h.p.connect(this.bed); h.src.start(t, rnd(1)); }
         if (on) { const e = this.hear(h.pos, h.ref, h.roll); h.g.gain.setTargetAtTime(h.v * e.g * 0.6, t, 0.08); h.p.pan?.setTargetAtTime(e.pan, t, 0.06); } else if (h.src) h.stop();
       },
       stop: () => { if (!h.src) return; const { src, g, p } = h, t = this.t; h.src = null; g.gain.setTargetAtTime(0, t, 0.05); src.onended = () => { src.disconnect(); p.disconnect(); }; src.stop(t + 0.35); } };
@@ -162,6 +166,8 @@ export class Audio {
   // Distant machinery, settling pipes, drips.
   update(dt, world, time) {
     if (!this.ok) return;
+    // A phone can stop the sound without saying so. Ask for it back instead of staying silent until the next touch.
+    this.watch = (this.watch || 0) + dt; if (this.watch > 1) { this.watch = 0; if (this.want && (this.ctx.state !== 'running' || this.ctx.currentTime === this.seen)) this.wake(); this.seen = this.ctx.currentTime; }
     for (const s of world.sounds) {
       if (s.type !== 'pump') { if (!s.loop) s.loop = this.loop({ kind: s.type, pos: s.pos }); s.loop.gain(s.vol); continue; }
       s.next = s.next ?? time + rnd(2); if (time < s.next) continue;

@@ -95,12 +95,6 @@ const DEFS = {
   smooth: { n: 0.8, f(x, y) { // poured, trowelled concrete
     const a = at(N.a, x, y), f = at(N.fine, x, y), s = at(N.a, y + 90, x + 40), cr = at(N.crack, x + 200, y + 70), crack = smooth(0.968, 0.99, cr); let k = 66 + a * 20 + f * 5; k *= 1 - smooth(0.55, 0.85, s) * 0.22; k *= 1 - crack * 0.7; return { r: k, g: k * 0.985, b: k * 0.95, h: 0.6 + f * 0.05 - crack * 0.6, o: lerp(0.42, 0.7, s), m: 0 };
   } },
-  lino: { n: 1.2, f(x, y) { // worn green chequer of soft tiles
-    const T = 64, u = x % T, v = y % T, i = (x / T) | 0, j = (y / T) | 0, e = Math.min(u, T - 1 - u, v, T - 1 - v), id = at(N.fine, i * 53 + 7, j * 61 + 3), f = at(N.fine, x, y);
-    const dirt = smooth(0.42, 0.8, at(N.a, x, y) * 0.65 + at(N.streak, y, x) * 0.35), fleck = at(N.fine, x * 3, y * 3) > 0.72 ? 1 : 0, gone = id > 0.93 ? 1 : 0;
-    let c = (i + j) & 1 ? [58, 84, 62] : [96, 112, 84]; c = mix3(c, [c[0] * 0.75, c[1] * 0.8, c[2] * 0.72], id); if (fleck) c = mix3(c, [128, 136, 108], 0.35); c = mix3(c, [46, 38, 26], dirt * 0.75); if (gone) c = [54 + f * 16, 47 + f * 14, 38 + f * 10];
-    const k = e < 1 ? 0.45 : 1; return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: gone ? 0.2 : e < 1 ? 0.4 : 0.7 + f * 0.04, o: gone ? 0.95 : lerp(0.5, 0.92, dirt), m: 0 };
-  } },
   plate: { n: 3.0, f(x, y) {
     const r = rustCol(x, y), P = 32, i = (x / P) | 0, j = (y / P) | 0;
     let u = (x % P) - 16, v = (y % P) - 16;
@@ -132,10 +126,11 @@ const DEFS = {
     let c = mix3([150, 144, 122], [118, 110, 88], smooth(0.3, 0.9, a * 0.5 + b * 0.5)); c = mix3(c, [92, 84, 62], smooth(0.55, 0.95, s) * 0.55); c = mix3(c, [96, 78, 48], ring * 0.55);
     const cr = smooth(0.965, 0.985, at(N.crack, x + 99, y)), k = (0.86 + f * 0.16) * (1 - cr * 0.55); return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: 0.7 + f * 0.1 - cr * 0.4, o: 0.88, m: 0 };
   } },
-  floorOld: { n: 1.6, f(x, y) {
-    const T = 128, u = x % T, v = y % T, i = (x / T) | 0, j = (y / T) | 0, e = Math.min(u, T - 1 - u, v, T - 1 - v), g = smooth(0.5, 2.5, e), a = at(N.a, x, y), f = at(N.fine, x, y), b = at(N.b, x, y);
-    let c = (i + j) & 1 ? [104, 100, 84] : [70, 76, 68]; c = mix3(c, [46, 42, 34], smooth(0.4, 0.85, a * 0.6 + b * 0.4) * 0.75); const w = smooth(0.7, 0.9, at(N.b, x + 200, y + 50)); c = mix3(c, [124, 118, 100], w * 0.35);
-    const k = (0.8 + f * 0.26) * lerp(0.4, 1, g); return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: g * 0.7 + f * 0.12, o: 0.62 + a * 0.3, m: 0 };
+  // Tread plate that never rusted: dull grey steel, scuffed on the raised marks.
+  plateOld: { n: 2.6, f(x, y) {
+    const S = 32, i = (x / S) | 0, j = (y / S) | 0; let u = (x % S) - 16, v = (y % S) - 16; if ((i + j) & 1) [u, v] = [v, -u];
+    const b = 1 - smooth(0.7, 1.1, Math.abs((u + v) * 0.7071) / 10 + Math.abs((u - v) * 0.7071) / 2.6), a = at(N.a, x + 30, y + 70), f = at(N.fine, x, y), d = smooth(0.4, 0.8, a * 0.65 + at(N.streak, y, x) * 0.35), g = (62 + f * 20 + b * 24) * (1 - d * 0.42);
+    return { r: g, g: g * 0.99, b: g * 0.96, h: b * 0.7 + f * 0.1, o: lerp(0.42, 0.85, d), m: lerp(0.75, 0.3, d) };
   } },
   cloth: { n: 1.4, f(x, y) {
     const w = ((x >> 1) + (y >> 1)) & 3, f = at(N.fine, x, y), a = at(N.a, x, y);
@@ -329,7 +324,7 @@ export function buildMaterials(aniso) {
       map: t.map, normalMap: t.normalMap, roughnessMap: t.orm, metalnessMap: t.orm, roughness: 1, metalness: 1, ...p,
     }), opts);
   };
-  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'tile', 'lino', 'smooth', 'plate', 'wood', 'pipeOld', 'plasterOld', 'floorOld']) mats[n] = std(n);
+  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'tile', 'smooth', 'plate', 'wood', 'pipeOld', 'plasterOld', 'plateOld']) mats[n] = std(n);
   mats.grate = std('grate', {}, { alphaTest: 0.5, side: THREE.DoubleSide });
   mats.shell = std('rust', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });
   mats.shellOld = std('pipeOld', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });

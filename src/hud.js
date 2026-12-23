@@ -118,7 +118,8 @@ export class Hud {
   log(t, cls = '') { const l = $('log'), last = l.firstChild; if (last && last.textContent === t && last.age < 3) return; const d = document.createElement('div'); d.textContent = t; d.className = cls; d.age = 0; l.prepend(d); while (l.children.length > 5) l.lastChild.remove(); }
   update(dt, g) {
     const s = g.s, danger = clamp(1 - s.health / 60), bpm = 64 + danger * 70 + s.pain * 46 + (s.lastHurt < 8 ? 14 : 0) + g.fear * 40 + (g.pl.running ? 18 : 0);
-    this.bar.update(dt, s.health, g.sway, bpm, () => g.a.beat(0.05 + danger * 0.3 + s.pain * 0.16 + g.fear * 0.22), g.tilt, g.jolt);
+    this.bt = (this.bt || 0) + dt; if (Math.abs(g.jolt) > Math.abs(this.bj || 0)) this.bj = g.jolt; // the liquid is painted 30 times a second, which looks the same and costs half
+    if (this.bt > 0.03) this.bar.update(this.bt, s.health, g.sway, bpm, () => g.a.beat(0.05 + danger * 0.3 + s.pain * 0.16 + g.fear * 0.22), g.tilt, this.bj), (this.bt = this.bj = 0);
     for (const k of KEYS) { const e = this.el[k], v = Math.round(s.v[k]); if (e.sh !== v) { e.sh = v; e.f.style.height = v + '%'; e.b.classList.toggle('hot', v >= 65); e.b.classList.toggle('mid', v >= 40 && v < 65); } if (s.pulse[k]) { s.pulse[k] = 0; e.b.classList.remove('up'); void e.b.offsetWidth; e.b.classList.add('up'); } }
     if (this.sel && this.title) { const v = s.v[this.sel]; const how = v < 15 ? 'fine' : v < 40 ? 'raised' : v < 65 ? 'high' : v < 88 ? 'severe' : 'critical', c = 37 + (s.heat > 0 ? s.heat * 0.05 : s.heat * 0.09); this.title.textContent = this.sel === 'temperature' ? `Temperature: ${c.toFixed(1)} °C, ${v < 15 ? 'fine' : s.heat < 0 ? 'cold' : 'hot'}` : `${STATS[this.sel].name}: ${Math.round(v)} of 100, ${how}`; this.whyT -= dt; if (this.whyT <= 0) { this.whyT = 0.4; this.why(s, this.sel); } }
     this.el.temperature.f.style.background = s.heat < 0 ? '#5aa9d6' : '#d9683a';
