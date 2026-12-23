@@ -59,6 +59,10 @@ class Heart {
   }
 }
 
+// Writing the same text again still makes the browser lay the page out again, so only write what changed.
+const put = (id, k, v) => { const e = $(id); if (e[k] !== v) e[k] = v; };
+// One bubble, painted once and stamped.
+let bubble; const bubbleImg = () => { if (bubble) return bubble; bubble = document.createElement('canvas'); bubble.width = bubble.height = 32; const c = bubble.getContext('2d'), r = 15, x = 16, gg = c.createRadialGradient(x - r * 0.3, x - r * 0.3, r * 0.1, x, x, r); gg.addColorStop(0, 'rgba(235,110,90,.28)'); gg.addColorStop(0.75, 'rgba(150,20,14,.18)'); gg.addColorStop(1, 'rgba(240,120,100,.6)'); c.fillStyle = gg; c.beginPath(); c.arc(x, x, r, 0, 7); c.fill(); return bubble; };
 const W = 340, BH = 58, CH = 210, ROWS = 20;
 class BloodBar {
   constructor(r) {
@@ -91,7 +95,7 @@ class BloodBar {
     if (this.lv > 0.004) {
       c.beginPath(); c.moveTo(X0 - 30, Y0 - 4); for (let i = 0; i < ROWS; i++) { const y = lerp(Y0 - 1, Y1 + 1, i / (ROWS - 1)); c.lineTo(edge(i), y); } c.lineTo(X0 - 30, Y1 + 4); c.closePath(); const g = c.createLinearGradient(0, Y0, 0, Y1); g.addColorStop(0, '#5d0303'); g.addColorStop(0.16, '#a80c09'); g.addColorStop(0.42, '#8c0706'); g.addColorStop(0.8, '#560303'); g.addColorStop(1, '#2b0101'); c.fillStyle = g; c.fill(); c.save(); c.clip();
       const t = this.phase; for (let k = 0; k < 4; k++) { c.strokeStyle = `rgba(${k & 1 ? '190,24,16' : '40,0,0'},.16)`; c.lineWidth = 7; c.beginPath(); for (let x = X0; x <= fx + 20; x += 9) c.lineTo(x, Y0 + 9 + k * 12 + Math.sin(x * 0.034 + t * 0.7 + k * 2) * 6 + Math.sin(x * 0.081 - t * 0.9 + k) * 3); c.stroke(); }
-      for (const q of this.bub) { const x = X0 + q.x * (X1 - X0) + Math.sin(q.w) * 1.8, y = Y0 + q.y * (Y1 - Y0); if (x > fx + 10) continue; const gg = c.createRadialGradient(x - q.r * 0.3, y - q.r * 0.3, q.r * 0.1, x, y, q.r); gg.addColorStop(0, 'rgba(235,110,90,.28)'); gg.addColorStop(0.75, 'rgba(150,20,14,.18)'); gg.addColorStop(1, 'rgba(240,120,100,.6)'); c.fillStyle = gg; c.beginPath(); c.arc(x, y, q.r, 0, 7); c.fill(); c.fillStyle = 'rgba(255,225,215,.8)'; c.beginPath(); c.arc(x - q.r * 0.35, y - q.r * 0.4, q.r * 0.2, 0, 7); c.fill(); }
+      for (const q of this.bub) { const x = X0 + q.x * (X1 - X0) + Math.sin(q.w) * 1.8, y = Y0 + q.y * (Y1 - Y0); if (x > fx + 10) continue; const z = q.r * 32 / 15; c.drawImage(bubbleImg(), x - z / 2, y - z / 2, z, z); c.fillStyle = 'rgba(255,225,215,.8)'; c.beginPath(); c.arc(x - q.r * 0.35, y - q.r * 0.4, q.r * 0.2, 0, 7); c.fill(); }
       c.restore(); // a dark line where the blood meets the glass
       c.lineWidth = 1.6; c.strokeStyle = 'rgba(120,14,10,.55)'; c.beginPath(); for (let i = 0; i < ROWS; i++) c.lineTo(edge(i) - 1, lerp(Y0 - 1, Y1 + 1, i / (ROWS - 1))); c.stroke();
     }
@@ -121,14 +125,14 @@ export class Hud {
     this.bt = (this.bt || 0) + dt; if (Math.abs(g.jolt) > Math.abs(this.bj || 0)) this.bj = g.jolt; // the liquid is painted 30 times a second, which looks the same and costs half
     if (this.bt > 0.03) this.bar.update(this.bt, s.health, g.sway, bpm, () => g.a.beat(0.05 + danger * 0.3 + s.pain * 0.16 + g.fear * 0.22), g.tilt, this.bj), (this.bt = this.bj = 0);
     for (const k of KEYS) { const e = this.el[k], v = Math.round(s.v[k]); if (e.sh !== v) { e.sh = v; e.f.style.height = v + '%'; e.b.classList.toggle('hot', v >= 65); e.b.classList.toggle('mid', v >= 40 && v < 65); } if (s.pulse[k]) { s.pulse[k] = 0; e.b.classList.remove('up'); void e.b.offsetWidth; e.b.classList.add('up'); } }
-    if (this.sel && this.title) { const v = s.v[this.sel]; const how = v < 15 ? 'fine' : v < 40 ? 'raised' : v < 65 ? 'high' : v < 88 ? 'severe' : 'critical', c = 37 + (s.heat > 0 ? s.heat * 0.05 : s.heat * 0.09); this.title.textContent = this.sel === 'temperature' ? `Temperature: ${c.toFixed(1)} °C, ${v < 15 ? 'fine' : s.heat < 0 ? 'cold' : 'hot'}` : `${STATS[this.sel].name}: ${Math.round(v)} of 100, ${how}`; this.whyT -= dt; if (this.whyT <= 0) { this.whyT = 0.4; this.why(s, this.sel); } }
-    this.el.temperature.f.style.background = s.heat < 0 ? '#5aa9d6' : '#d9683a';
+    if (this.sel && this.title) { const v = s.v[this.sel]; const how = v < 15 ? 'fine' : v < 40 ? 'raised' : v < 65 ? 'high' : v < 88 ? 'severe' : 'critical', c = 37 + (s.heat > 0 ? s.heat * 0.05 : s.heat * 0.09); const tx = this.sel === 'temperature' ? `Temperature: ${c.toFixed(1)} °C, ${v < 15 ? 'fine' : s.heat < 0 ? 'cold' : 'hot'}` : `${STATS[this.sel].name}: ${Math.round(v)} of 100, ${how}`; if (tx !== this.title.textContent) this.title.textContent = tx; this.whyT -= dt; if (this.whyT <= 0) { this.whyT = 0.4; this.why(s, this.sel); } }
+    { const v = s.heat < 0 ? '#5aa9d6' : '#d9683a'; if (v !== this.heatC) this.el.temperature.f.style.background = this.heatC = v; }
     for (const d of [...$('log').children]) { d.age += dt; if (d.age > 8) d.classList.add('out'); if (d.age > 9.2) d.remove(); }
-    const t = Math.max(0, g.left); $('time').textContent = fmt(Math.ceil(t)); $('time').classList.toggle('late', t < 120);
-    $('goal').textContent = `${g.done ? 1 : 0}/1`;
-    const bt = g.battery; $('torch').hidden = !g.pl.torchHeld; $('charge').style.width = bt + '%'; $('charge').classList.toggle('low', bt < 20);
+    const t = Math.max(0, g.left); put('time', 'textContent', fmt(Math.ceil(t))); $('time').classList.toggle('late', t < 120);
+    put('goal', 'textContent', `${g.done ? 1 : 0}/1`);
+    const bt = g.battery; $('torch').hidden = !g.pl.torchHeld; { const v = Math.round(bt * 2) / 2 + '%'; if (v !== this.chW) $('charge').style.width = this.chW = v; } $('charge').classList.toggle('low', bt < 20);
   }
-  prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { $('ptext').textContent = t; $('pkey').textContent = k; $('pring').style.width = (prog || 0) * 100 + '%'; } $('dot').classList.toggle('on', !!t); }
+  prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { put('ptext', 'textContent', t); put('pkey', 'textContent', k); const v = (prog || 0) * 100 + '%'; if (v !== this.prW) $('pring').style.width = this.prW = v; } $('dot').classList.toggle('on', !!t); }
   inv(o) { const r = $('inv'); r.innerHTML = ''; let i = 1; this.slots = []; for (const k in INV) if (o[k]) { const b = document.createElement('button'); b.innerHTML = `<kbd>${i}</kbd><span>${INV[k].name}</span><em>${o[k] > 1 ? '×' + o[k] : ''}</em>`; b.title = INV[k].verb; b.onclick = (e) => { e.stopPropagation(); this.onUse(k); b.blur(); }; r.append(b); this.slots.push(k); i++; } }
   note(t) { const n = $('note'), c = document.createElement('canvas'), h = Math.round(300 + t.length * 1.1); c.width = 640; c.height = h; drawPaper(c.getContext('2d'), 640, h, new Rng(t.length * 131 + t.charCodeAt(3))); n.style.backgroundImage = `url(${c.toDataURL()})`; $('notet').textContent = t; n.hidden = false; $('notex').onclick = (e) => { e.stopPropagation(); this.closeNote(); }; }
   closeNote() { $('note').hidden = true; }

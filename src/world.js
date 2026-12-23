@@ -173,11 +173,11 @@ export class World {
       const k = r.id * 2 + (r.dbl ? 0 : level);
       if (zoneHere) {
         const kind = r.kinds[level];
-        const wall = kind === 'pool' ? 'tile' : kind === 'lab' ? rng.pick(['tile', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
-        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'smooth', 'smooth']);
+        const wall = kind === 'pool' ? 'concrete' : kind === 'lab' ? rng.pick(['plaster', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
+        const floor = kind === 'pool' || kind === 'lab' ? 'smooth' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'smooth', 'smooth']);
         this.zones.set(k, {
           key: k, room: r, level, kind, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: level * H, y1: r.dbl ? TOP : level ? TOP : CEIL,
-          lights: [], air: r.air[level], wall, dado: wall === 'brick' || wall === 'tile' ? null : 'dado', floor, visited: false,
+          lights: [], air: r.air[level], wall, dado: wall === 'brick' || kind === 'pool' ? null : 'dado', floor, visited: false,
         });
       }
       if (level === 0 || r.upper || r.dbl) {
@@ -559,7 +559,7 @@ export class World {
     b.zone = zone.key;
     // deck
     const W = r.x1 - r.x0, D = r.z1 - r.z0;
-    b.face('tile', V(r.x0, 0, r.z1), V(1, 0, 0), V(0, 0, -1), W, D, { u0: p.x0 - r.x0, u1: p.x1 - r.x0, v0: r.z1 - p.z1, v1: r.z1 - p.z0 }, 0.8);
+    b.face('smooth', V(r.x0, 0, r.z1), V(1, 0, 0), V(0, 0, -1), W, D, { u0: p.x0 - r.x0, u1: p.x1 - r.x0, v0: r.z1 - p.z1, v1: r.z1 - p.z0 }, 0.8);
     this.col(r.x0, B, r.z0, p.x0, 0, r.z1, 'concrete'); this.col(p.x1, B, r.z0, r.x1, 0, r.z1, 'concrete');
     this.col(p.x0, B, r.z0, p.x1, 0, p.z0, 'concrete'); this.col(p.x0, B, p.z1, p.x1, 0, r.z1, 'concrete');
     this.col(p.x0, B - 1, p.z0, p.x1, B, p.z1, 'concrete');
@@ -568,7 +568,7 @@ export class World {
     for (const [x0, z0, x1, z1] of [[p.x0 - e, p.z0 - e, p.x1 + e, p.z0], [p.x0 - e, p.z1, p.x1 + e, p.z1 + e], [p.x0 - e, p.z0, p.x0, p.z1], [p.x1, p.z0, p.x1 + e, p.z1]]) b.box('concrete', x0, -0.02, z0, x1, 0.05, z1, 'B');
     // shaft walls: tile near the top, raw concrete below
     const PW = p.x1 - p.x0, PD = p.z1 - p.z0;
-    for (const [m, y0, y1] of [['tile', -3.5, 0.04], ['concrete', B, -3.5]]) {
+    for (const [m, y0, y1] of [['smooth', -3.5, 0.04], ['concrete', B, -3.5]]) {
       b.face(m, V(p.x0, y0, p.z1), V(0, 0, -1), UP, PD, y1 - y0); b.face(m, V(p.x1, y0, p.z0), V(0, 0, 1), UP, PD, y1 - y0);
       b.face(m, V(p.x0, y0, p.z0), V(1, 0, 0), UP, PW, y1 - y0); b.face(m, V(p.x1, y0, p.z1), V(-1, 0, 0), UP, PW, y1 - y0);
     }

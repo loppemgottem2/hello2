@@ -80,18 +80,6 @@ const DEFS = {
     const s = 1 - smooth(0.55, 0.8, at(N.streak, x, y)) * 0.45;
     return { r: lerp(m, c[0] * k, g) * s, g: lerp(m * 0.95, c[1] * k, g) * s, b: lerp(m * 0.86, c[2] * k, g) * s, h: g * 0.8 + f * 0.2, o: 0.95, m: 0 };
   } },
-  tile: { n: 2.2, f(x, y) {
-    const T = 64, u = x % T, v = y % T, i = (x / T) | 0, j = (y / T) | 0;
-    const e = Math.min(u, T - 1 - u, v, T - 1 - v), g = smooth(1, 3, e);
-    const id = at(N.fine, i * 71 + 5, j * 43 + 9), a = at(N.a, x, y), f = at(N.fine, x, y);
-    const miss = id > 0.8 ? 1 : 0;
-    const grime = smooth(0.35, 0.8, a * 0.6 + at(N.streak, x, y) * 0.4);
-    let c = mix3([122, 136, 122], [100, 122, 112], id);
-    c = mix3(c, [58, 50, 34], grime * 0.8);
-    if (miss) c = [66 + f * 24, 62 + f * 22, 54 + f * 20];
-    const k = lerp(0.35, 1, g);
-    return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: miss ? 0.15 + f * 0.2 : g * 0.75, o: miss ? 0.95 : lerp(0.35, 0.85, grime), m: 0 };
-  } },
   smooth: { n: 0.8, f(x, y) { // poured, trowelled concrete
     const a = at(N.a, x, y), f = at(N.fine, x, y), s = at(N.a, y + 90, x + 40), cr = at(N.crack, x + 200, y + 70), crack = smooth(0.968, 0.99, cr); let k = 66 + a * 20 + f * 5; k *= 1 - smooth(0.55, 0.85, s) * 0.22; k *= 1 - crack * 0.7; return { r: k, g: k * 0.985, b: k * 0.95, h: 0.6 + f * 0.05 - crack * 0.6, o: lerp(0.42, 0.7, s), m: 0 };
   } },
@@ -210,6 +198,11 @@ const nears = new Map();
 export function nearMat(m) {
   if (!m || m.isShaderMaterial || m.userData.isNear) return m; if (nears.has(m)) return nears.get(m); const c = m.clone(); if (m.userData.opts) patch(c, { ...m.userData.opts, near: 1 }); else { c.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z = (gl_Position.z + gl_Position.w) * 0.12 - gl_Position.w;'); }; c.customProgramCacheKey = () => 'near'; } c.userData.isNear = true; nears.set(m, c); return c;
 }
+// Cutting holes in walls costs every pixel (the graphics chip can no longer skip what is hidden), so it is only built in when something can blow a wall open.
+let HOLES = false;
+export function wallHoles(on) {
+  if (on === HOLES) return; HOLES = on; const f = (m) => { if (m?.isMaterial && m.userData.opts && !m.userData.opts.dyn) m.needsUpdate = true; }; for (const v of Object.values(mats)) Array.isArray(v) ? v.forEach(f) : f(v); nears.forEach(f);
+}
 export function patch(mat, opts = {}) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -240,7 +233,7 @@ export function patch(mat, opts = {}) {
             if ((uRp[i].y - 4.35) * (p.y - 4.35) < 0.0) { vec3 c = p + l * ((4.35 - p.y) / l.y); if (distance(c.xz, uRing.xy) > uRing.z) continue; }
             float d2 = dot(l, l); o += uRc[i] * (max(dot(n, l) / sqrt(d2 + 0.001), 0.0) * 0.85 + 0.15) / (0.35 + d2) * smoothstep(196.0, 60.0, d2); } return o; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        ${opts.dyn ? '' : `for (int i = 0; i < 6; i++) { if (i >= uHoleN) break; vec3 h = vWP2 - uHoleP[i].xyz; if (abs(dot(h.xz, uHoleD[i].xy)) > 0.24) continue; vec2 q = vec2(dot(h.xz, uHoleD[i].yx), h.y); float th = atan(q.y, q.x), sd = uHoleD[i].z; if (length(q) < uHoleP[i].w * (1.0 + 0.13 * sin(3.0 * th + sd) + 0.08 * sin(7.0 * th + sd * 2.0) + 0.045 * sin(17.0 * th + sd))) discard; }`}
+        ${opts.dyn || !HOLES ? '' : `for (int i = 0; i < 6; i++) { if (i >= uHoleN) break; vec3 h = vWP2 - uHoleP[i].xyz; if (abs(dot(h.xz, uHoleD[i].xy)) > 0.24) continue; vec2 q = vec2(dot(h.xz, uHoleD[i].yx), h.y); float th = atan(q.y, q.x), sd = uHoleD[i].z; if (length(q) < uHoleP[i].w * (1.0 + 0.13 * sin(3.0 * th + sd) + 0.08 * sin(7.0 * th + sd * 2.0) + 0.045 * sin(17.0 * th + sd))) discard; }`}
         ${opts.cut ? `float cv = vCut + 0.11 * sin(vWP2.x * 61.0 + vWP2.y * 47.0) * sin(vWP2.z * 57.0 - vWP2.y * 39.0) + 0.06 * sin(vWP2.x * 131.0 + vWP2.z * 117.0 + vWP2.y * 143.0); if (cv < 0.0) discard; diffuseColor.rgb *= 0.35 + 0.65 * smoothstep(0.0, 0.5, cv); diffuseColor.rgb = mix(vec3(0.32, 0.15, 0.06), diffuseColor.rgb, smoothstep(0.0, 0.12, cv));` : ''}
         ${opts.dust === 0 ? '' : `{ float up = smoothstep(0.6, 0.95, vWN2.y) * step(uWaterY, vWP2.y);
           float n = 0.5 + 0.25 * sin(vWP2.x * 3.1 + sin(vWP2.z * 2.3)) + 0.25 * sin(vWP2.z * 4.7 + sin(vWP2.x * 1.9));
@@ -270,7 +263,7 @@ export function patch(mat, opts = {}) {
           rest = max(rest, 0.0) * uFog0.a; tau += rest; fc += uFog0.rgb * rest; gl_FragColor.rgb = mix(gl_FragColor.rgb, fc / max(tau, 1e-5), 1.0 - exp(-tau * tau)); }
         #endif`);
   };
-  mat.customProgramCacheKey = () => JSON.stringify(opts); mat.userData.opts = opts;
+  mat.customProgramCacheKey = () => JSON.stringify(opts) + (HOLES && !opts.dyn ? 'h' : ''); mat.userData.opts = opts;
   return mat;
 }
 
@@ -324,7 +317,7 @@ export function buildMaterials(aniso) {
       map: t.map, normalMap: t.normalMap, roughnessMap: t.orm, metalnessMap: t.orm, roughness: 1, metalness: 1, ...p,
     }), opts);
   };
-  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'tile', 'smooth', 'plate', 'wood', 'pipeOld', 'plasterOld', 'plateOld']) mats[n] = std(n);
+  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'smooth', 'plate', 'wood', 'pipeOld', 'plasterOld', 'plateOld']) mats[n] = std(n);
   mats.grate = std('grate', {}, { alphaTest: 0.5, side: THREE.DoubleSide });
   mats.shell = std('rust', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });
   mats.shellOld = std('pipeOld', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });

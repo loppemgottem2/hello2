@@ -26,7 +26,8 @@ export class Audio {
     if (this.ctx) { this.wake(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = (this.ctx = new AC({ latencyHint: 0.1 }));
-    this.out = c.createGain(); this.out.gain.value = 0; this.out.connect(c.destination);
+    this.out = c.createGain(); this.out.gain.value = 0; // Rounds off peaks that would crackle. It has no memory, so unlike a limiter it can never make the sound sink and swell.
+    { const n = 2049, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * 2.5, a = Math.abs(x); cv[i] = a < 0.6 ? x : Math.sign(x) * (0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38)); } const pre = c.createGain(), ws = c.createWaveShaper(); pre.gain.value = 0.4; ws.curve = cv; this.out.connect(pre); pre.connect(ws); ws.connect(c.destination); }
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -11; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.3; comp.connect(this.out);
     this.water = c.createBiquadFilter(); this.water.type = 'lowpass'; this.water.frequency.value = 18000; this.water.connect(comp);
     this.bus = c.createGain(); this.bus.gain.value = 2.8; this.bus.connect(this.water);
@@ -67,7 +68,7 @@ export class Audio {
   setTension(v) { if (this.ok && Math.abs(v - (this.tv || 0)) > 0.004) { this.tv = v; this.tense.gain.setTargetAtTime(v, this.t, 0.6); } }
   listener(p, f, under) {
     if (!this.ok) return; this.lp = p; this.f = f;
-    if (under !== this.under) { this.muf = 0; this.under = under; for (const w of [this.water, this.water2]) w.frequency.setTargetAtTime(under ? 420 : 18000, this.t, 0.08); }
+    if (under !== this.under) { this.muf = 0; this.under = under; for (const w of [this.water, this.water2]) w.frequency.setTargetAtTime(under ? 420 : 18000, this.t, 0.2); }
     const t = this.t; if (t < this.pt && this.pt - t < 1) return; this.pt = t + 0.07; // turn what is already sounding with the head
     this.live = this.live.filter((v) => v.end > t); for (const v of this.live) this.aim(v);
     const L = this.loops; for (const l of L) l.now = l.v * this.hear(l.pos, l.ref, l.roll).g; L.slice().sort((a, b) => b.now * (b.src ? 1.4 : 1) - a.now * (a.src ? 1.4 : 1)).forEach((l, i) => l.run(i < LOOPS && l.now > (l.src ? QUIET * 0.6 : QUIET)));
@@ -81,7 +82,7 @@ export class Audio {
   side(pan) { const c = this.ctx; if (!c.createStereoPanner) return c.createGain(); const p = c.createStereoPanner(); p.pan.value = pan; return p; }
   // Where a sound goes: the bus and the echo, placed and muffled by walls if `pos` is given. Null when it would not be heard.
   dest(pos, wet = 0.35, vol = 1, dur = 1, o = {}) {
-    if (this.voices > VOICES && vol < 0.25) return null; const c = this.ctx, g = c.createGain(); let end = g, k = tame(vol); g.gain.value = k;
+    if (this.voices > VOICES && (vol < 0.25 || this.voices > VOICES * 1.6)) return null; const c = this.ctx, g = c.createGain(); let end = g, k = tame(vol); g.gain.value = k;
     if (pos) {
       const h = this.hear(pos, o.ref, o.roll); if (h.g * vol < QUIET) return null; k = tame(h.g * vol); g.gain.value = h.g * (1 - 0.25 * h.back) * k; const p = this.side(h.pan);
       const wall = this.blocked?.(pos); if (wall || (o.near && h.back > 0.3)) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = wall ? o.muff || 1100 : 3200; g.connect(f); f.connect(p); } else g.connect(p);
@@ -155,8 +156,8 @@ export class Audio {
     const h = { pos, v: 0, now: 0, ref: 1.6, roll: 1.6, src: null, gain: (v) => { h.v = v; }, move: (q) => { h.pos = q; },
       run: (on) => {
         const c = this.ctx, t = this.t;
-        if (on && !h.src) { const e = this.hear(h.pos, h.ref, h.roll); h.src = c.createBufferSource(); h.src.buffer = this.beds[kind] || this.beds.hum; h.src.loop = true; h.g = c.createGain(); h.g.gain.value = 0; h.p = this.side(e.pan); h.src.connect(h.g); h.g.connect(h.p); h.p.connect(this.bed); h.src.start(t, rnd(1)); }
-        if (on) { const e = this.hear(h.pos, h.ref, h.roll); h.g.gain.setTargetAtTime(h.v * e.g * 0.6, t, 0.08); h.p.pan?.setTargetAtTime(e.pan, t, 0.06); } else if (h.src) h.stop();
+        if (on && !h.src) { const e = this.hear(h.pos, h.ref, h.roll); h.src = c.createBufferSource(); h.src.buffer = this.beds[kind] || this.beds.hum; h.src.loop = true; h.g = c.createGain(); h.g.gain.value = 0; h.lv = 0; h.lpan = e.pan; h.p = this.side(e.pan); h.src.connect(h.g); h.g.connect(h.p); h.p.connect(this.bed); h.src.start(t, rnd(1)); }
+        if (on) { const e = this.hear(h.pos, h.ref, h.roll); const v = h.v * e.g * 0.6; if (Math.abs(v - h.lv) > h.lv * 0.03 || (v === 0 && h.lv)) { h.lv = v; h.g.gain.setTargetAtTime(v, t, 0.12); } if (Math.abs(e.pan - h.lpan) > 0.02) { h.lpan = e.pan; h.p.pan?.setTargetAtTime(e.pan, t, 0.08); } } else if (h.src) h.stop();
       },
       stop: () => { if (!h.src) return; const { src, g, p } = h, t = this.t; h.src = null; g.gain.setTargetAtTime(0, t, 0.05); src.onended = () => { src.disconnect(); p.disconnect(); }; src.stop(t + 0.35); } };
     this.loops.push(h); return h;

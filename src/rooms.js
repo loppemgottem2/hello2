@@ -17,7 +17,7 @@ export function themes(w) {
   for (const z of all) z.water = rng.pick(['flood', 'flood', 'floodC', 'floodD']);
   let z = pickZ(0.24, (q) => doorsOf(q).length === 1 && area(q) < 100); if (z) { z.is = 'secret'; z.look = rng.pick(['chairs', 'sets', 'graves']); z.air = 'clear'; const d = doorsOf(z)[0]; d.leaf = true; d.sill = 0; d.secret = { zone: z }; }
   z = pickZ(0.09, (q) => q.level === 0 && !q.room.upper && area(q) <= 100 && doorsOf(q).every((d) => !d.sill && !d.secret)); if (z) { z.is = 'drowned'; z.air = 'clear'; for (const d of doorsOf(z)) { d.leaf = true; d.drown = z; } }
-  z = pickZ(0.17); if (z) { z.is = 'frozen'; z.air = 'freeze'; z.wall = rng.pick(['concrete', 'tile']); z.dado = null; z.floor = 'concrete'; z.ice = rng.chance(0.45); }
+  z = pickZ(0.17); if (z) { z.is = 'frozen'; z.air = 'freeze'; z.wall = rng.pick(['concrete', 'concrete']); z.dado = null; z.floor = 'concrete'; z.ice = rng.chance(0.45); }
   z = pickZ(0.14, (q) => area(q) > 16); if (z) { z.is = 'burnt'; z.air = 'smoke'; z.dark = true; }
   z = pickZ(0.17); if (z) { z.is = 'rotten'; z.air = 'spores'; }
   for (let i = 0; i < 2; i++) { z = pickZ(0.35, (q) => q.kind !== 'corridor'); if (z) { z.is = 'slab'; z.floor = 'smooth'; z.bare = true; } }

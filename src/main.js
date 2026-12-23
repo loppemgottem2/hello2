@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { generate, H, CEIL, WATER_Y } from './layout.js';
-import { buildMaterials, mats, nearMat, U } from './textures.js';
+import { buildMaterials, mats, nearMat, U, wallHoles } from './textures.js';
 import { World } from './world.js';
 import { RARE, record, finish, found, wipe } from './record.js';
 import { populate, updateHazards, clearWeb, tearWeb, killCritter, thrownAt, trip } from './hazards.js';
@@ -43,6 +43,7 @@ const webAim = (h, pl) => { const d = pl.fwd.x * h.n.x + pl.fwd.z * h.n.z, k = (
 import { DoorWork } from './doors.js';
 import { Needs } from './needs.js';
 const w0 = (g, p, f, dt) => g.w.pebbles.shove(p, 0.24, f, Math.min(1, dt * 26));
+const NOP = () => {}; // a hidden thing need not be placed every frame
 class Game {
   constructor(seed) {
     this.seed = seed; this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0, 0.02); this.scene.background = new THREE.Color(0); this.a = audio;
@@ -56,11 +57,19 @@ class Game {
     // lights
     const t = (this.torch = new THREE.SpotLight(0xfff0d2, 0, 30, 0.52, 0.55, 1.55)); t.shadow.camera.near = 0.12; t.shadow.camera.far = 24; t.shadow.bias = -0.0012; t.shadow.normalBias = 0.02; t.shadow.radius = 2; this.scene.add(t, t.target); this.applyGfx();
     this.fill = new THREE.PointLight(0xffe2b8, 0, 5, 1.6); this.scene.add(this.fill); { const q = this.L.atrium; U.uRing.value.set(q.cx, q.cz, q.R); } for (let i = 0; i < 4; i++) U.uRc.value[i].set(0, 0, 0);
-    this.scene.environment = envMap(); this.scene.environmentIntensity = 0.1; this.water(); this.ent = new Entity(this.w, this.fx, audio); this.ent.hide(this.w.hideout); this.ent.net = net; this.ent.outT = rnd(150, 300); this.net = net; { const R = new Rng(seed * 31 + 7), k = R.chance(Q.has('worker') ? 1 : 0.18) ? R.weighted({ pistol: 12, rifle: 5, bazooka: 2 }) : null; if (k) { const as = this.w.areas.filter((a) => a.room.id !== this.L.spawn && Math.hypot(a.room.cx - best.x, a.room.cz - best.z) > 9); for (let i = 0; i < 40 && !this.worker; i++) { const a = R.pick(as), q = a && this.w.freeSpot(a, 0.4, { mark: false, tries: 8, allowReserved: true }); if (q) this.worker = new Worker(this, k, { x: q.x, y: a.y, z: q.z }); } } } this.s.onHurt = (d) => { hud.bar.hit(d); this.pl.kick = Math.min(1.5, this.pl.kick + d * 0.05); if (d > 6) audio.grunt(0.8); }; this.s.onVomit = () => { this.pl.kick = 1.3; audio.burst({ f: 420, dur: 0.6, vol: 0.4, q: 0.7, sweep: 0.5 }); this.retch(); }; this.s.onCough = () => this.cough(true);
+    this.scene.environment = envMap(); this.scene.environmentIntensity = 0.1; this.water(); this.ent = new Entity(this.w, this.fx, audio); this.ent.hide(this.w.hideout); this.ent.net = net; this.ent.outT = rnd(150, 300); this.net = net; { const R = new Rng(seed * 31 + 7), k = R.chance(Q.has('worker') ? 1 : 0.18) ? R.weighted({ pistol: 12, rifle: 5, bazooka: 2 }) : null; if (k) { const as = this.w.areas.filter((a) => a.room.id !== this.L.spawn && Math.hypot(a.room.cx - best.x, a.room.cz - best.z) > 9); for (let i = 0; i < 40 && !this.worker; i++) { const a = R.pick(as), q = a && this.w.freeSpot(a, 0.4, { mark: false, tries: 8, allowReserved: true }); if (q) this.worker = new Worker(this, k, { x: q.x, y: a.y, z: q.z }); } } } wallHoles(this.worker?.kind === 'bazooka'); this.s.onHurt = (d) => { hud.bar.hit(d); this.pl.kick = Math.min(1.5, this.pl.kick + d * 0.05); if (d > 6) audio.grunt(0.8); }; this.s.onVomit = () => { this.pl.kick = 1.3; audio.burst({ f: 420, dur: 0.6, vol: 0.4, q: 0.7, sweep: 0.5 }); this.retch(); }; this.s.onCough = () => this.cough(true);
     audio.blocked = (p) => { const q = this.w.zoneAt(p.x, p.y, p.z); return q !== this.zone && !this.w.clear(V(p.x, p.y, p.z), this.pl.eyePos, (c) => c.mat === 'pipe' || c.mat === 'duct' || c.mat === 'tank'); }; this.zone = this.w.zoneAt(best.x, 0.5, best.z); for (const z of this.w.zones.values()) if (AIR[z.air][0] > 0.02) (this.foggy ||= []).push(z);
   }
   far(dt) { // small loose things are not drawn once they would only be a few pixels
-    this.farT = (this.farT || 0) - dt; if (this.farT > 0) return; this.farT = 0.2; const e = this.pl.eyePos, k = this.lowFx ? 0.7 : 1; for (const o of this.w.group.children) { if (!o.isGroup || o.userData.keep) continue; const u = o.userData; if (u.rad === undefined) { box.setFromObject(o); u.rad = box.isEmpty() ? 9 : box.getSize(tmpV).length() / 2; } if (u.rad > 0.62) continue; const out = o.position.distanceTo(e) > (5 + u.rad * 26) * k; if (out && o.visible) { o.visible = false; u.far = true; } else if (!out && u.far) { u.far = false; o.visible = true; } }
+    this.farT = (this.farT || 0) - dt; if (this.farT > 0) return; this.farT = 0.2; const e = this.pl.eyePos, k = this.lowFx ? 0.7 : 1; this.farBits(e, k); for (const o of this.w.group.children) { if (!o.isGroup || o.userData.keep) continue; const u = o.userData; if (u.rad === undefined) { box.setFromObject(o); u.rad = box.isEmpty() ? 9 : box.getSize(tmpV).length() / 2; } if (u.rad > 0.62) continue; const out = o.position.distanceTo(e) > (5 + u.rad * 26) * k; if (out && o.visible) { o.visible = false; u.far = true; o.updateMatrixWorld = NOP; } else if (!out && u.far) { u.far = false; o.visible = true; delete o.updateMatrixWorld; } }
+  }
+  // The same for the small parts of big things (bolts, handles), much further out. Uses layers, so it never fights with code that shows or hides them.
+  farBits(e, k) {
+    const see = (o) => {
+      if (o.userData.keep || !o.visible) return; const ge = o.geometry;
+      if (o.isMesh && ge && !o.isInstancedMesh && !o.userData.box && o.frustumCulled && o.material.isMeshStandardMaterial) { if (!ge.boundingSphere) ge.computeBoundingSphere(); const m = o.matrixWorld, r = ge.boundingSphere.radius * m.getMaxScaleOnAxis(); if (r < 0.6) { tmpV.copy(ge.boundingSphere.center).applyMatrix4(m); if (tmpV.distanceTo(e) > (7 + r * 45) * k) o.layers.mask = 0; else o.layers.mask = 1; } }
+      for (const c of o.children) see(c);
+    }; for (const o of this.w.group.children) see(o);
   }
   applyGfx() { const o = GFX[gfx], t = this.torch; this.lowFx = gfx === 'low'; t.castShadow = !!o.sh && !Q.has('lowres'); if (o.sh && t.shadow.mapSize.x !== o.sh) { t.shadow.mapSize.set(o.sh, o.sh); t.shadow.map?.dispose(); t.shadow.map = null; } }
   // A light that only exists inside its own room.
