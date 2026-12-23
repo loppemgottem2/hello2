@@ -228,7 +228,7 @@ function attempt(rng) {
     const mk = () => rng.weighted({ clear: 46, foggy: 12, steamy: 9, dusty: 16, smog: 7, pollen: 6, gas: 1.4 });
     r.air = [mk(), mk()];
     if (r.dbl) r.air = [rng.pick(['clear', 'clear', 'foggy']), 'clear'];
-    if (r.id === spawn.id) r.air[0] = 'clear';
+    if (r.id === spawn.id || r.kind === 'pool') r.air[0] = 'clear';
   }
 
   return { rooms, own, doors, stairs, atrium, pool: poolInfo, spawn: spawn.id, rng };

@@ -382,6 +382,17 @@ export function buildMaterials(aniso) {
     for (let i = 0; i < 9; i++) { g.strokeStyle = BLOOD[i % 3]; g.lineWidth = rng.range(3, 8); g.lineCap = 'round'; const x = 256 + rng.range(-90, 90); g.beginPath(); g.moveTo(x, 260); g.lineTo(x + rng.range(-4, 4), rng.range(340, 500)); g.stroke(); }
   }), { roughness: 0.4 });
   { const p = makePeel(aniso); mats.peel = decal(p.map, { normalMap: p.normalMap, roughness: 0.94, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); mats.peel.userData.order = 0.5; mats.peelBack = std('plasterOld', { dust: 0 }, { color: 0xd8d0ba }); }
+  // Four scraps on one sheet: blank paper, old newsprint, card, a torn corner.
+  mats.litter = decal(canvasTex(512, 512, (g) => { const R = new Rng(417); for (let c = 0; c < 4; c++) {
+    const X = (c % 2) * 256, Y = 256 - (c >> 1) * 256, base = [[126, 119, 98], [104, 101, 90], [98, 74, 47], [118, 108, 84]][c], e = []; g.save(); g.beginPath(); g.rect(X, Y, 256, 256); g.clip(); let q = 0;
+    const jag = (k) => (q = q * 0.6 + R.range(-1, 1) * k), P = c === 3 ? [[14, 20], [238, 34], [150, 128], [60, 240]] : [[14, 12], [242, 14], [240, 242], [16, 240]];
+    P.forEach((p, i) => { const o = P[(i + 1) % 4], n = 22, torn = c === 3 ? 7 : R.chance(0.45) ? 6 : 1.2, L = Math.hypot(o[0] - p[0], o[1] - p[1]); for (let k = 0; k < n; k++) { const t = k / n, d = jag(torn); e.push([p[0] + (o[0] - p[0]) * t - ((o[1] - p[1]) / L) * d, p[1] + (o[1] - p[1]) * t + ((o[0] - p[0]) / L) * d]); } });
+    g.beginPath(); e.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](X + x, Y + y)); g.closePath(); g.fillStyle = `rgb(${base})`; g.fill(); g.clip();
+    if (c === 1) { g.fillStyle = 'rgba(28,26,24,.72)'; g.fillRect(X + 34, Y + 30, 186, 20); for (let k = 0; k < 3; k++) for (let y = 62; y < 230; y += 6) if (!(k === 1 && y > 90 && y < 160)) g.fillRect(X + 34 + k * 64, Y + y, 56 * (R.chance(0.15) ? R.range(0.3, 0.8) : 1), 2.2); g.fillStyle = 'rgba(40,38,34,.6)'; g.fillRect(X + 98, Y + 92, 56, 64); }
+    if (c === 2) for (let x = 0; x < 256; x += 9) { g.fillStyle = 'rgba(48,32,16,.2)'; g.fillRect(X + x, Y, 3, 256); }
+    for (let k = 0; k < 13; k++) { const x = X + R.range(0, 256), y = Y + R.range(0, 256), r = R.range(20, 100), h = g.createRadialGradient(x, y, 0, x, y, r); h.addColorStop(0, `rgba(${R.pick(['52,36,18', '34,28,20', '70,48,22'])},${R.range(0.18, 0.5)})`); h.addColorStop(1, 'rgba(50,36,20,0)'); g.fillStyle = h; g.fillRect(X, Y, 256, 256); }
+    for (let k = 0; k < 9; k++) { const x = X + R.range(0, 256), y = Y + R.range(0, 256), t = R.range(0, 6.28), l = R.range(60, 200); for (const [d, s] of [[0, 'rgba(24,17,8,.42)'], [1.6, 'rgba(214,200,164,.2)']]) { g.strokeStyle = s; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x + d, y + d); g.lineTo(x + d + Math.cos(t) * l, y + d + Math.sin(t) * l); g.stroke(); } }
+    g.restore(); } }), { roughness: 0.95 }); mats.litter.userData.order = 0.6;
   mats.words = ['DEATH', 'DEATH', 'IT SEES YOU', 'LISTEN', 'NO WAY OUT', 'STILL HERE'].map((t, i) => decal(bloodText(t, 5 + i * 31), { roughness: 0.4 }));
   const webMap = canvasTex(1024, 512, (g) => {
     g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.save();

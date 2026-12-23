@@ -175,7 +175,7 @@ export class World {
       if (zoneHere) {
         const kind = r.kinds[level];
         const wall = kind === 'pool' ? 'concrete' : kind === 'lab' ? rng.pick(['plaster', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
-        const floor = kind === 'pool' || kind === 'lab' ? 'smooth' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'smooth', 'smooth']);
+        const floor = kind === 'pool' || kind === 'lab' ? 'smooth' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'concrete', 'concrete', 'plate', 'smooth']);
         this.zones.set(k, {
           key: k, room: r, level, kind, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: level * H, y1: r.dbl ? TOP : level ? TOP : CEIL,
           lights: [], air: r.air[level], wall, dado: wall === 'brick' || kind === 'pool' ? null : 'dado', floor, visited: false,
@@ -273,7 +273,7 @@ export class World {
       const old = cells.map((i) => a.occ[i]);
       cells.forEach((i) => (a.occ[i] = solid ? 1 : 2));
       if (solid && !this.connected(a)) { cells.forEach((i, k) => (a.occ[i] = old[k])); continue; }
-      return { x, z, rot, x0, x1, z0, z1, y: a.y, area: a, wall };
+      (a.put ??= []).push({ x0, x1, z0, z1, own: x + z }); return { x, z, rot, x0, x1, z0, z1, y: a.y, area: a, wall };
     }
     return null;
   }
@@ -901,7 +901,7 @@ export class World {
       let n = Math.min(list.length, Math.round(cells * 0.75) + 1);
       if (a.room.dbl) n = a.level ? (a.room.kind === 'pool' ? 1 : 5) : 6; if (a.zone.is === 'secret') continue; if (a.zone.bare) n = Math.min(n, 1); if (a.zone.is === 'drowned') n = Math.min(n, 2);
       for (let i = 0; i < n; i++) this['p_' + list[i % list.length]](a);
-      this.debris(a, a.zone.bare ? 1 : a.room.dbl ? 11 : 2 + cells);
+      this.debris(a, a.zone.bare ? 2 : a.room.dbl ? 26 : 6 + cells * 2);
     }
   }
   p_pump(a) {
@@ -1043,7 +1043,7 @@ export class World {
     if (rng.chance(0.7)) { f.box('paint', 0.05, 0.8, -0.3, 0.5, 1.15, 0.08); f.box('dark', 0.09, 0.84, 0.08, 0.46, 1.11, 0.085); f.box('rust', 0.17, 0.77, -0.2, 0.38, 0.8, 0.0); }
     f.surf(-0.35, 0.77, 0.05); f.surf(0.6, 0.77, 0.2);
     this.nook(a, f.col(-0.74, 0, -0.36, 0.74, 0.77, 0.36, 'wood'), f, [0.17, 0.36, -0.02], [0, 0.1, 1], 0.8, 0.5);
-    const c = f.pt(rng.range(-0.3, 0.4), 0, 0.75), seat = this.rectCells(a, c.x - 0.3, c.z - 0.3, c.x + 0.3, c.z + 0.3).filter((i) => a.occ[i] !== 1); if (rng.chance(0.6) && [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]].every(([x, z]) => c.x + x > a.room.x0 + 0.2 && c.x + x < a.room.x1 - 0.2 && c.z + z > a.room.z0 + 0.2 && c.z + z < a.room.z1 - 0.2) && this.clearBox(c.x - 0.25, a.y + 0.05, c.z - 0.25, c.x + 0.25, a.y + 0.5, c.z + 0.25, -0.1)) { seat.forEach((i) => (a.occ[i] = Math.max(a.occ[i], 2))); const yw = rng.range(0, 6); b.boxAt('rust', c.x, a.y + 0.25, c.z, 0.4, 0.04, 0.4, yw, 1.3); b.boxAt('rust', c.x, a.y + 0.05, c.z, 0.42, 0.04, 0.45, yw); }
+    const c = f.pt(rng.range(-0.3, 0.4), 0, 0.75), seat = this.rectCells(a, c.x - 0.3, c.z - 0.3, c.x + 0.3, c.z + 0.3).filter((i) => a.occ[i] !== 1); if (rng.chance(0.6) && [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]].every(([x, z]) => c.x + x > a.room.x0 + 0.2 && c.x + x < a.room.x1 - 0.2 && c.z + z > a.room.z0 + 0.2 && c.z + z < a.room.z1 - 0.2) && this.clearBox(c.x - 0.25, a.y + 0.05, c.z - 0.25, c.x + 0.25, a.y + 0.5, c.z + 0.25, -0.1) && !a.put.some((q) => q.own !== p.x + p.z && q.x0 < c.x + 0.25 && q.x1 > c.x - 0.25 && q.z0 < c.z + 0.25 && q.z1 > c.z - 0.25) /* nor on the base of a machine */) { seat.forEach((i) => (a.occ[i] = Math.max(a.occ[i], 2))); const yw = rng.range(0, 6); b.boxAt('rust', c.x, a.y + 0.25, c.z, 0.4, 0.04, 0.4, yw, 1.3); b.boxAt('rust', c.x, a.y + 0.05, c.z, 0.42, 0.04, 0.45, yw); }
   }
   p_bench(a) {
     const p = this.place(a, 2, 0.75, { wall: true }); if (!p) return;
@@ -1071,13 +1071,25 @@ export class World {
     for (let i = 0; i < 4; i++) f.decal('gauge', [-0.7 + i * 0.45, 1.24, -0.11], [0, 0, 1], 0.24, 0.24);
     f.col(-1, 0, -0.38, 1, 1.0, 0.36, 'metal'); f.col(-1, 1, -0.38, 1, 1.5, -0.12, 'metal');
   }
+  // Loose sheets, scraps and card, one to three together.
+  litter(s, a, yw) {
+    const { rng, b } = this, r = a.room;
+    for (let j = 0, m = rng.int(1, 3); j < m; j++) {
+      const c = rng.int(0, 3), l = rng.range(0.13, 0.27), w = l * rng.range(0.7, 0.85), t = yw + rng.range(-1.5, 1.5), x = s.x + (j ? rng.range(-0.3, 0.3) : 0), z = s.z + (j ? rng.range(-0.3, 0.3) : 0); if (x < r.x0 + 0.3 || x > r.x1 - 0.3 || z < r.z0 + 0.3 || z > r.z1 - 0.3 || (j && this.solidAt(a, x, z))) continue;
+      const u = V(Math.cos(t) * w, 0, Math.sin(t) * w), v = V(Math.sin(t) * l, 0, -Math.cos(t) * l), x0 = (c % 2) * 0.5, y0 = (c >> 1) * 0.5;
+      b.card('litter', V(x - v.x / 2, a.y + 0.011 + j * 0.002, z - v.z / 2), u, v, UP, [x0, y0, x0 + 0.5, y0 + 0.5]);
+    }
+  }
   debris(a, n) {
     const { rng, b } = this, r = a.room; a.slips = a.slips || [];
     for (let i = 0; i < n; i++) {
       const s = this.freeSpot(a, 0.1, { mark: false, tries: 6, allowReserved: true }); if (!s) continue;
-      const k = rng.pick([0, 0, 3, 3, 4, 4, 5, 5]), yw = rng.range(0, 6.28);
-      if (k < 3) a.slips.push({ x: s.x, z: s.z, r: 0.24, stone: true });
-      if (k < 3) for (let j = 0; j < rng.int(2, 5); j++) this.pebbles.add(s.x + rng.range(-0.3, 0.3), a.y, s.z + rng.range(-0.3, 0.3), rng.range(0.012, 0.045), rng); else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if ([0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 1].some((t) => this.solidAt(a, s.x + d.x * t, s.z + d.z * t))) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
+      /* 0 pebbles and 3 loose pipe can trip you, so they are few; the rest only lies there: 1 broken concrete, 4 wood, 5 rusty plate, 6 paper */
+      const k = +rng.weighted({ 0: 12.2, 1: 31, 3: 12.8, 4: 16.5, 5: 18.5, 6: 9 }), yw = rng.range(0, 6.28);
+      if (k === 6) { this.litter(s, a, yw); continue; }
+      if (k === 1) { for (let j = 0, m = rng.int(2, 5); j < m; j++) { const q = rng.range(0.02, 0.09); b.boxAt('concrete', s.x + rng.range(-0.3, 0.3), a.y + q * 0.3, s.z + rng.range(-0.3, 0.3), q * 1.5, q, q * 1.2, rng.range(0, 3), rng.range(-0.4, 0.4)); } continue; }
+      if (!k) a.slips.push({ x: s.x, z: s.z, r: 0.24, stone: true });
+      if (!k) for (let j = 0; j < rng.int(2, 5); j++) this.pebbles.add(s.x + rng.range(-0.3, 0.3), a.y, s.z + rng.range(-0.3, 0.3), rng.range(0.012, 0.045), rng); else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if ([0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 1].some((t) => this.solidAt(a, s.x + d.x * t, s.z + d.z * t))) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
       else b.boxAt('rust', s.x, a.y + 0.01, s.z, rng.range(0.1, 0.4), 0.012, rng.range(0.1, 0.3), yw, rng.range(-0.05, 0.05));
     }
   }
