@@ -127,6 +127,7 @@ export class Audio {
   }
   zap(pos, v = 0.35) { for (let i = 0; i < 7; i++) this.burst({ f: rnd(2500, 7000), dur: 0.03, vol: v * rnd(0.3, 1), at: i * rnd(0.012, 0.04), pos, q: 0.7 }); this.tone({ f: 100, type: 'sawtooth', dur: 0.22, vol: v * 0.4, pos, lp: 2000 }); }
   splash(k = 1) { this.burst({ f: 700, dur: 0.6 * k, vol: 0.5 * k, q: 0.4, sweep: 0.4, wet: 0.6 }); this.burst({ f: 3000, dur: 0.4, vol: 0.16 * k, at: 0.08 }); }
+  squeak(pos, v = 0.1, k = 1) { const n = 1 + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) { const f = rnd(2700, 4100) * k; this.tone({ f, f2: f * rnd(1.15, 1.5), dur: rnd(0.05, 0.1), vol: v, at: i * rnd(0.09, 0.14), pos, wet: 0.2 }); this.tone({ f: f * 2.02, f2: f * 2.6, dur: 0.05, vol: v * 0.25, at: i * 0.11, pos }); } }
   geiger(rate, dt) {
     if (!this.ok) return; const c = this.ctx; if (!this.tick) { this.tick = [0, 1, 2, 3].map((k) => { const b = c.createBuffer(1, 700, c.sampleRate), d = b.getChannelData(0), f = (2100 + k * 260) * 6.283 / c.sampleRate; for (let i = 0; i < 700; i++) { const t = i / c.sampleRate; d[i] = i < 5 ? (i & 1 ? -1 : 1) : (Math.sin(i * f) * 0.5 + Math.sin(i * f * 2.31) * 0.34) * Math.exp(-t * 1500) + (Math.random() * 2 - 1) * 0.5 * Math.exp(-t * 2600); } return b; }); this.nextTick = 0; }
     if (!(this.nextTick > this.t)) this.nextTick = this.t; const end = this.t + Math.max(0.05, dt * 1.5); let n = 0; this.nextTick -= Math.log(1 - Math.random()) / rate;

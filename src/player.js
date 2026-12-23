@@ -205,6 +205,7 @@ class Body {
       if (swim) { const st = Math.sin((p.stroke || 0) * 2.4); t = cam(s * (0.2 + 0.2 * Math.max(0, st)), -0.16, -0.42 - 0.1 * -st); q = E(0.1, -s * 0.2 - s * 0.6 * Math.max(0, st), s * 0.7); c = 0.12; }
       if (p.onLad) { t = cam(s * 0.2, 0.02 + 0.16 * Math.sin(p.pos.y * 5 + o), -0.36); q = E(0.3, 0, 0); c = 0.9; }
       if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; const u = this.pull; t = cam(0.235 + bx - u * 0.1, y + by - u * 0.22, -0.27 + u * 0.78); q = E(0.16 + u * 1.3, 0.42, 1.25); c = 0.8; sp = 26; }
+      if (s < 0 && p.carrying) { t = cam(-0.15, -0.21 + Math.sin(p.s.time * 1.7) * 0.004, -0.42); q = E(0.5, -0.35, -1.45); c = 0.5; sp = 14; }
       if (act && (act.hand === s || (!act.hand && s < 0) || act.type === 'cuff')) {
         const e = Math.sin(Math.min(1, act.t) * Math.PI);
         if (act.type === 'hit') { t = cam(s * lerp(0.26, 0.04, e), lerp(-0.3, -0.07, e), lerp(-0.2, -Math.min(0.56, Math.max(0.24, this.reach - 0.09)), e)); q = E(0.1, 0, s * 0.3); c = 1; sp = 40; }

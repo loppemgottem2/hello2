@@ -772,17 +772,17 @@ export class World {
     }
     const front = { 0: 'E', 1: 'W', 2: 'S', 3: 'N' }[s];
     b.zone = area.zone.key;
-    b.box('paint', x0, A.y, z0, x1, Z.y, z1, front);
+    const kind = y > 2 ? 'metal' : rng.weighted({ metal: 3, wood: 3, cage: 2.4 }); b.box(kind === 'wood' ? 'wood' : kind === 'cage' ? 'grate' : 'paint', x0, A.y, z0, x1, Z.y, z1, front + (kind === 'cage' ? 'B' : ''));
     const i = 0.03, inner = { 0: 'x1', 1: 'x0', 2: 'z1', 3: 'z0' }[s];
     const g = { x0: x0 + i, x1: x1 - i, z0: z0 + i, z1: z1 - i }; g[inner] = { x0, x1, z0, z1 }[inner];
-    this.holeSides('dark', g, A.y + i, Z.y - i);
-    b.quad('dark', V(x0, A.y + i, z1), V(x1 - x0, 0, 0), V(0, 0, z0 - z1)); b.quad('dark', V(x0, Z.y - i, z0), V(x1 - x0, 0, 0), V(0, 0, z1 - z0));
-    const cover = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mats.dGrate);
-    const uv = cover.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 1.4, uv.getX(k) * 0.9);
+    if (kind !== 'cage') { this.holeSides('dark', g, A.y + i, Z.y - i); b.quad('dark', V(x0, Z.y - i, z0), V(x1 - x0, 0, 0), V(0, 0, z1 - z0)); } else for (const Y of [A.y + 0.015, Z.y - 0.015]) { b.tube('rust', V(x0, Y, z0), V(x1, Y, z0), 0.016, { seg: 5 }); b.tube('rust', V(x0, Y, z1), V(x1, Y, z1), 0.016, { seg: 5 }); b.tube('rust', V(x0, Y, z0), V(x0, Y, z1), 0.016, { seg: 5 }); b.tube('rust', V(x1, Y, z0), V(x1, Y, z1), 0.016, { seg: 5 }); }
+    b.quad('dark', V(x0, A.y + i, z1), V(x1 - x0, 0, 0), V(0, 0, z0 - z1));
+    let cover; if (kind === 'wood') { const l = []; for (let k = 0; k < 5; k++) l.push(boxUV(w * rng.range(0.96, 1), h / 5 - rng.range(0.012, 0.03), 0.018).rotateZ(rng.range(-0.02, 0.02)).translate(0, -h / 2 + (k + 0.5) * (h / 5), 0)); for (const s of [-1, 1]) l.push(boxUV(0.07, h * 0.98, 0.02).translate(s * w * 0.4, 0, 0.019)); cover = new THREE.Mesh(mergeGeometries(l), mats.dWood); cover.receiveShadow = true; } else { cover = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mats.dGrate);
+    const uv = cover.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 1.4, uv.getX(k) * 0.9); }
     cover.position.copy(wp(a, WT + d + 0.005, y + h / 2)); cover.lookAt(cover.position.clone().add(out)); cover.castShadow = true;
     this.group.add(cover);
     if (y > 2) b.tube('rust', wp(a, 0.5, y + h), wp(a, 0.5, y + 1.2), 0.03, { seg: 4 });
-    const c = this.col(x0, A.y, z0, x1, Z.y, z1, 'duct', { noFloor: y > 2 });
+    const c = this.col(x0, A.y, z0, x1, Z.y, z1, kind === 'wood' ? 'wood' : 'duct', { noFloor: y > 2 }); if (y < 2) (this.boxes ??= []).push({ cover, h, area, n: out.clone(), f: wp(a, WT + d + 0.22, 0) });
     c.spot = this.addSpot({ type: 'vent', area, pos: wp(a, WT + d * 0.5, y + h * 0.42), face: out.clone(), cover, r: 0.55, high: y > 2 });
     return c.spot;
   }

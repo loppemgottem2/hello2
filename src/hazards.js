@@ -2,22 +2,42 @@
 import * as THREE from 'three';
 import { mats } from './textures.js';
 import { MAKE } from './items.js';
-import { Silk, shroud, cornerWeb, eggs, ivy, fern, creeper, bramble, jungle, body, worms, cells, flotsam, mould } from './decor.js';
-import { spawnCritter, spawnClimber, critters, killCritter, swarm } from './critters.js';
+import { Silk, shroud, orbWeb, cornerWeb, eggs, ivy, fern, creeper, bramble, jungle, body, worms, cells, flotsam, mould, topOf } from './decor.js';
+import { spawnCritter, spawnClimber, critters, killCritter, swarm, Crowd } from './critters.js';
 export { killCritter };
 import { H, CEIL, TOP, DOOR_W, WATER_Y, POOL_BOTTOM, wallPoint, wallLen, sideNormal } from './layout.js';
-import { clamp, dist2, rnd, pickr } from './util.js';
+import { clamp, dist2, rnd, pickr, Rng } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
 export const ROOM_NAMES = { atrium: 'main hall', pool: 'flooded shaft', pump: 'pump room', boiler: 'boiler room', storage: 'storage', lab: 'laboratory', electrical: 'electrical room', sewage: 'sewage works', chemical: 'chemical store', workshop: 'workshop', waste: 'waste store', corridor: 'corridor', control: 'control room', bunk: 'sleeping quarters', office: 'office', vents: 'ventilation room' };
 
+// Rat holes in the skirting, rotten boards they nest under, broken pipe ends, and the boxes on the floor.
+function dens(w, rng, { plain, away, cosy, at, times, n, b }) {
+  const rats = (den, a, k) => { for (let i = 0; i < k; i++) { const c = spawnCritter(w, 'rat', { x: den.p.x, y: den.p.y, z: den.p.z, area: a }); c.den = den; c.home.copy(den.p); c.in = rng.range(0, 25); c.m.visible = false; } };
+  const wall = (a, half, y) => { for (let i = 0; i < 24; i++) { const r = a.room, s = rng.int(0, 3), t = rng.range(0.6, wallLen(r, s) - 0.6); if (!w.wallFree(a, s, t, half)) continue; const [x, z] = wallPoint(r, s, t, 0.125), [nx, nz] = sideNormal(s), [fx, fz] = wallPoint(r, s, t, 0.35); if (w.solidAt(a, fx, fz)) continue; return { p: V(x, a.y + y, z), n: V(nx, 0, nz), f: V(fx, a.y, fz) }; } return null; };
+  times(n(2, 5), () => { const a = rng.pick(away), q = wall(a, 0.3, 0); if (!q || a.zone.flood) return; hole(w, q.p.clone().addScaledVector(q.n, 0.008), q.n, 0.075, true); b.zone = a.zone.key; const s = V(-q.n.z, 0, q.n.x); times(7, () => { const k = rng.range(0.015, 0.05); b.boxAt('concrete', q.f.x + s.x * rng.range(-0.3, 0.3) - q.n.x * 0.14, a.y + k * 0.3, q.f.z + s.z * rng.range(-0.3, 0.3) - q.n.z * 0.14, k * 1.5, k, k, rng.range(0, 3)); }); rats({ p: q.f, out: q.n }, a, rng.int(1, 2)); });
+  times(n(1, 3), () => { const p = at(0.75, {}, away.filter((a) => !a.zone.flood)); if (!p) return; b.zone = p.area.zone.key; const yw = rng.range(0, 3.1), c = Math.cos(yw), s = Math.sin(yw); times(9, (i) => { const l = rng.range(0.7, 1.35), o = rng.range(-0.28, 0.28); b.boxAt(rng.pick(['wood', 'wood', 'pipeOld']), p.x + s * o + c * rng.range(-0.1, 0.1), p.y + 0.03 + (i / 9) * 0.2, p.z + c * o - s * rng.range(-0.1, 0.1), l, 0.03, rng.range(0.1, 0.18), yw + rng.range(-0.35, 0.35), rng.range(-0.08, 0.08), rng.range(-0.13, 0.13)); }); w.col(p.x - 0.42, p.y, p.z - 0.42, p.x + 0.42, p.y + 0.2, p.z + 0.42, 'wood'); const f = V(p.x + s * 0.62, p.y, p.z + c * 0.62); hole(w, V(p.x + s * 0.44, p.y + 0.002, p.z + c * 0.44), V(s, 0, c), 0.09, true); rats({ p: f, out: V(s, 0, c) }, p.area, rng.int(1, 3)); if (rng.chance(0.5)) { const q = spawnCritter(w, 'tarantula', { x: p.x, y: p.y + 0.2, z: p.z, area: p.area }); q.nest = true; } });
+  times(n(3, 6), () => { const a = rng.pick(away), y = rng.pick([0.4, 0.9, 1.9, 2.3]), q = wall(a, 0.35, y); if (!q) return; const R = rng.range(0.09, 0.15), l = rng.range(0.12, 0.4), e = q.p.clone().addScaledVector(q.n, l); b.zone = a.zone.key; b.tube(rng.pick(['rust', 'pipe', 'pipeOld']), q.p, e, R, { seg: 14 }); b.torus('rust', e, q.n, R, 0.012, 14); b.torus('rust', q.p.clone().addScaledVector(q.n, 0.02), q.n, R + 0.02, 0.03, 14); hole(w, e.clone().addScaledVector(q.n, -0.02), q.n, R * 0.97); w.col(Math.min(q.p.x, e.x) - R * Math.abs(q.n.z), q.p.y - R, Math.min(q.p.z, e.z) - R * Math.abs(q.n.x), Math.max(q.p.x, e.x) + R * Math.abs(q.n.z), q.p.y + R, Math.max(q.p.z, e.z) + R * Math.abs(q.n.x), 'pipe');
+    if (rng.chance(0.42)) rats({ p: e.clone().addScaledVector(q.n, 0.05), d: q.n, pipe: true }, a, 1); else times(rng.int(1, 3), () => { const c = spawnCritter(w, rng.weighted({ small: 5, daddy: 2, big: 1, tarantula: 0.7 }), { x: q.p.x, y: q.p.y - R, z: q.p.z, area: a }, q.n); c.den = { p: V(q.p.x + q.n.x * 0.004, q.p.y - R - 0.02, q.p.z + q.n.z * 0.004), d: q.n, out: V(0, -1, 0) }; c.home.copy(c.den.p); c.in = rng.range(2, 40); c.m.visible = false; }); });
+  for (const v of w.boxes || []) if (rng.chance(0.4)) { hole(v.cover, V(rng.range(-0.25, 0.25), -v.h / 2 + 0.075, 0.012), V(0, 0, 1), 0.08, true); rats({ p: v.f, out: v.n }, v.area, rng.int(1, 2)); }
+}
+// A black mouth: round for a pipe, arched for something gnawed.
+function hole(w, p, n, r, arch) { const s = new THREE.Shape(); for (let i = 0; i <= 18; i++) { const a = arch ? (i / 18) * Math.PI : (i / 18) * 6.283, k = arch ? r * (0.86 + 0.2 * Math.abs(Math.sin(i * 7.3 + r * 90))) : r; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * k, Math.sin(a) * k * (arch ? 1.15 : 1)); } const m = new THREE.Mesh(new THREE.ShapeGeometry(s), mats.pit); m.position.copy(p); if (w.group) { m.lookAt(p.clone().add(n)); w.group.add(m); } else w.add(m); return m; }
+// The room nobody should open: hundreds of them, sacs packed in the top corners, bodies hanging on threads.
+function infest(w, rng, a, { haz, silk, spin, nest, times }, k = 1) {
+  const r = a.room, top = topOf(a), S = silk(a), mid = V((r.x0 + r.x1) / 2, a.y + 1.6, (r.z0 + r.z1) / 2); a.zone.infested = true; spin(a, 4 * k);
+  for (const [x, z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]]) { const ix = Math.sign(mid.x - x), iz = Math.sign(mid.z - z); times(3, () => cornerWeb(S, a, rng, 1.7)); times(rng.int(3, 5), (i) => { const c = V(x + ix * rng.range(0.25, 0.7), top - rng.range(0.15, 0.7), z + iz * rng.range(0.25, 0.7)); haz({ type: 'eggs', x: c.x, y: c.y, z: c.z, r: 0.3, area: a, mesh: eggs(w, c, rng, 12), hp: 1 }); }); }
+  const sz = (r.x1 - r.x0) * (r.z1 - r.z0); new Crowd(w, a, Math.round(Math.min(620, 160 + sz * 6) * k), (R) => { if (R() < 0.34) { const x = R() < 0.5 ? r.x0 + 0.6 : r.x1 - 0.6, z = R() < 0.5 ? r.z0 + 0.6 : r.z1 - 0.6, h = w.ray(V(x, top - 0.7, z), V(R() * 2 - 1, R() * 1.5 - 0.6, R() * 2 - 1).normalize(), 2.4); return h && { p: h.p, n: h.n }; } const o = V(r.x0 + 0.5 + R() * (r.x1 - r.x0 - 1), a.y + 1 + R() * 1.6, r.z0 + 0.5 + R() * (r.z1 - r.z0 - 1)), d = V(R() * 2 - 1, R() * 1.7 - 0.7, R() * 2 - 1).normalize(), h = w.ray(o, d, 9); return h && { p: h.p, n: h.n }; }, { k: 1.25 });
+  times(Math.round(9 * k), () => { const x = rng.range(r.x0 + 0.5, r.x1 - 0.5), z = rng.range(r.z0 + 0.5, r.z1 - 0.5), l = rng.range(0.4, 1.9), c = spawnCritter(w, rng.weighted({ small: 5, daddy: 3, big: 1.5 }), { x, y: top - l, z, area: a }, V(0, -1, 0)); c.th = { x, z, top: top - 0.01, to: top - l, ph: 1, t: rng.range(4, 60), v: 0 }; });
+  times(Math.round(3 * k), () => spawnClimber(w, 'big', a, rng)); times(Math.round(3 * k), () => spawnClimber(w, 'tarantula', a, rng)); times(3, () => spawnClimber(w, 'daddy', a, rng)); (w.infest ??= []).push(a);
+}
 export function populate(w, g) {
   const { rng, L, b } = w, all = w.areas, spawn = L.rooms[L.spawn];
   const far = (p, d) => dist2(p.x, p.z, spawn.cx, spawn.cz) > d || p.y > 1;
   const plain = all.filter((a) => !(a.room.kind === 'pool' && a.level === 1) && !a.zone.flood), away = plain.filter((a) => a.room.id !== L.spawn);
   const at = (r, o = {}, list = plain) => { for (let i = 0; i < 30; i++) { const a = rng.pick(list), p = w.freeSpot(a, r, o); if (p && far(p, o.far ?? 3.2)) return p; if (p) w.rectCells(a, p.x - r, p.z - r, p.x + r, p.z + r).forEach((k) => a.occ[k] === 2 && (a.occ[k] = 0)); } return null; };
-  const times = (n, fn) => { for (let i = 0; i < n; i++) fn(i); };
+  w.crng = new Rng(L0(w) + 77); const times = (n, fn) => { for (let i = 0; i < n; i++) fn(i); };
   const haz = (h) => { w.hazards.push(h); return h; };
   const zone = (p) => { b.zone = p.area.zone.key; };
   const pick = (o) => { w.interactables.push(o); return o; };
@@ -67,9 +87,11 @@ export function populate(w, g) {
   times(n(4, 7), () => { const a = rng.pick(away); for (let k = 0; k < 8; k++) { const s = n(0, 3), len = wallLen(a.room, s), t = rng.range(0.8, len - 0.8), q = wallPoint(a.room, s, t, 0.3), nn = sideNormal(s); if (a.doors.some((d) => dist2(d.px, d.pz, q[0], q[1]) < 1.4)) continue; const y = a.y + rng.pick([0.5, 1.2, 1.5]), p = V(q[0], y, q[1]); b.zone = a.zone.key; const o = wallPoint(a.room, s, t, 0.1); b.tube('rust', V(o[0], y, o[1]), p, 0.055, { seg: 10 }); b.torus('rust', p, V(nn[0], 0, nn[1]), 0.055, 0.018, 12); b.decal('scorch', V(o[0] + nn[0] * 0.04, y, o[1] + nn[1] * 0.04), V(nn[0], 0, nn[1]), UP, 0.8, 0.8); haz({ type: 'steam', x: p.x, y: p.y, z: p.z, d: V(nn[0], rng.range(-0.15, 0.1), nn[1]).normalize(), on: 0, cyc: rng.range(4.5, 9), off: rng.range(0, 9), len: 2.1, area: a }); return; } });
   // ---- silk ----
   const silks = new Map(), silk = (a) => { if (!silks.has(a)) silks.set(a, new Silk(w, a)); return silks.get(a); };
-  const web = (p, nn, s, r) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), mats.web), uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5); m.position.set(p.x, p.y, p.z); m.renderOrder = 4; m.lookAt(p.clone().add(nn)); m.rotateZ(rng.range(0, 6)); w.group.add(m); return haz({ type: 'web', x: p.x, y: p.y, z: p.z, r, n: nn, mesh: m, spiders: rng.chance(0.35) }); };
+  // A real web: threads you have to tear apart a piece at a time, with its owner sometimes at home.
+  const web = (p, nn, s, r, door = false) => { const W = orbWeb(p.clone(), nn, door ? DOOR_W / 2 : s / 2, door ? 1.13 : s / 2, rng, door); w.group.add(W.group); const h = haz({ type: 'web', x: p.x, y: p.y, z: p.z, r, n: nn, mesh: W.group, parts: W.parts, torn: 0, o: W.o, u: W.u, v: W.v, spiders: rng.chance(0.25) }); if (rng.chance(0.55)) { const c = spawnCritter(w, rng.weighted({ small: 6, daddy: 2, big: 1.4 }), { x: p.x, y: p.y, z: p.z, area: areaOf(p) }); c.web = { h, o: W.o, u: W.u, v: W.v, n: nn.clone(), s: rng.range(-0.3, 0.3), t: rng.range(-0.3, 0.3), a: 1 }; } return h; };
+  const areaOf = (p) => w.areas.find((a) => Math.abs(a.y + 1.2 - p.y) < 1.6 && p.x > a.room.x0 - 0.2 && p.x < a.room.x1 + 0.2 && p.z > a.room.z0 - 0.2 && p.z < a.room.z1 + 0.2);
   const line = (A, B, a) => { silk(a).strand(A, B, 0.05); };
-  for (const d of rng.shuffle(L.doors.filter((d) => !d.leaf && !d.sill && d.a !== L.spawn && d.b !== L.spawn)).slice(0, n(3, 5))) web(V(d.px, d.level * H + 1.25, d.pz), d.axis === 'x' ? V(1, 0, 0) : V(0, 0, 1), 2.2, 0.75);
+  for (const d of rng.shuffle(L.doors.filter((d) => !d.leaf && !d.sill && d.a !== L.spawn && d.b !== L.spawn)).slice(0, n(3, 5))) web(V(d.px, d.level * H + 1.25, d.pz), d.axis === 'x' ? V(1, 0, 0) : V(0, 0, 1), 2.2, 0.75, true);
   const spin = (a, k) => { // k: how thick the silk is in this room
     const r = a.room, S = silk(a), top = a.level || r.dbl ? (r.kind === 'atrium' && !a.level ? CEIL : TOP) : CEIL; times(Math.round(k * 3), () => cornerWeb(S, a, rng, k > 1.5 ? 1.5 : 1));
     times(Math.round(k * 4), () => { const x = rng.range(r.x0 + 0.3, r.x1 - 0.3), z = rng.range(r.z0 + 0.3, r.z1 - 0.3), l = rng.range(0.3, 1.5); if (a.room.kind === 'atrium' && dist2(x, z, L.atrium.cx, L.atrium.cz) < L.atrium.R && !a.level) return; S.strand(V(x, top, z), V(x + rng.range(-0.08, 0.08), top - l, z + rng.range(-0.08, 0.08)), 0.01); if (rng.chance(0.5)) { const t = rng.range(0, 6.28), q = V(Math.cos(t), 0, Math.sin(t)).multiplyScalar(rng.range(0.15, 0.4)); S.tangle(V(x, top, z).sub(q), V(x, top, z).add(q), V(0, -l * 0.9, 0)); } });
@@ -81,7 +103,7 @@ export function populate(w, g) {
   const nest = (a, k) => { const c = cornerWeb(silk(a), a, rng, 1.3); times(3, () => cornerWeb(silk(a), a, rng, 0.9)); const e = haz({ type: 'eggs', x: c.x, y: c.y, z: c.z, r: 0.3, area: a, mesh: eggs(w, c, rng), hp: 1 }); times(k, () => { const q = spawnClimber(w, 'small', a, rng, { x: c.x, y: c.y - 0.3, z: c.z }); if (q) q.nest = true; }); return e; };
   const cosy = away.filter((a) => a.room.kind !== 'pool'); times(n(1, 2), () => nest(rng.pick(cosy), n(3, 6)));
   for (const a of plain) if (a.zone.theme === 'webs') { { const S = new Silk(w, a); shroud(S, a, rng); S.done(); } spin(a, 5); times(4, () => nest(a, 2)); const r = a.room; times(5, () => { const t = rng.range(0, 3.14), q = w.freeSpot(a, 0.4, { mark: false }); if (q) web(V(q.x, a.y + 1.3, q.z), V(Math.cos(t), 0, Math.sin(t)), rng.range(1.5, 2.2), 0.7); }); spawnClimber(w, 'big', a, rng); spawnClimber(w, 'big', a, rng); times(5, () => { const p = w.freeSpot(a, 0.2, { mark: false }); if (p) haz({ type: 'eggs', x: p.x, y: p.y + 0.06, z: p.z, r: 0.25, area: a, mesh: eggs(w, V(p.x, p.y + 0.09, p.z), rng, 14), hp: 1 }); }); }
-  for (const S of silks.values()) S.done();
+
 
   // ---- mould and green things ----
   mould(w, rng, plain.filter((a) => a.room.kind !== 'atrium'), n(11, 17), haz);
@@ -111,7 +133,12 @@ export function populate(w, g) {
       pick({ kind: 'breaker', pos: h.p.clone(), r: 0.6, hold: 1.2, act: 'press', label: () => (w.powerCut ? '' : 'Pull the main breaker (cuts lights and live metal)'), use: () => { if (g.s.v.conductivity > 25) g.shock(26, 'the electrical panel'); if (g.s.dead) return; g.cutPower(); } }); } }
 
   // ---- creatures ----
-  times(n(1, 3), () => spawnClimber(w, 'big', rng.pick(cosy), rng)); times(n(7, 11), () => spawnClimber(w, 'small', rng.pick(away), rng)); times(n(3, 5), () => { const p = at(0.2); if (p) spawnCritter(w, 'rat', p); });
+  // ---- who lives here: plain spiders most of all, then long legs, widows, and now and then a tarantula
+  times(n(2, 4), () => spawnClimber(w, 'big', rng.pick(cosy), rng)); times(n(8, 12), () => spawnClimber(w, 'small', rng.pick(away), rng)); times(n(4, 7), () => spawnClimber(w, 'daddy', rng.pick(away), rng)); times(n(1, 3), () => spawnClimber(w, 'tarantula', rng.pick(cosy), rng)); times(n(3, 6), () => { const p = at(0.2); if (p) spawnCritter(w, 'rat', p); });
+  dens(w, rng, { plain, away, cosy, at, times, n, b });
+  if (rng.chance(0.08)) { const l = cosy.filter((a) => !a.room.dbl && a.room.kind !== 'atrium' && !a.zone.flood && (a.room.x1 - a.room.x0) * (a.room.z1 - a.room.z0) < 100); if (l.length) infest(w, rng, rng.pick(l), { haz, silk, spin, nest, times }); }
+  for (const a of plain) if (a.zone.theme === 'webs' && rng.chance(0.2)) infest(w, rng, a, { haz, silk, spin, nest, times }, 0.5);
+  for (const S of silks.values()) S.done();
   const bugs = (k) => Array.from({ length: k }, () => [rng.range(0, 6.28), rng.range(0, 6.28), rng.range(2, 5), rng.range(0.2, 0.6)]), cloud = (type, p, y, k, o = {}) => haz({ type, x: p.x, y: p.y + y, z: p.z, r: 0.9, area: p.area, home: { x: p.x, y: p.y + y, z: p.z }, bite: 2, scatter: 0, bugs: bugs(k), ...o });
   const wet = all.filter((a) => a.room.id !== L.spawn && !(a.room.kind === 'atrium' && a.level === 1) && !(a.room.kind === 'pool' && a.level === 1)); times(n(2, 4), (i) => { const p = at(0.4, { mark: false, far: 8 }, i === 0 ? wet.filter((a) => a.room.kind === 'pool') : wet); if (p) cloud('mosq', p, 1.4, 20); }); if (rng.chance(0.35)) { const p = at(0.4, { mark: false, far: 8 }, wet); if (p) cloud('mosq', p, 1.4, 1, { big: true }); }
 
@@ -173,11 +200,12 @@ export function trip(h, g, remote) {
 }
 
 // Runs every frame. Only things close to the player do any work.
+const L0 = (w) => (w.L.seed || 0) | 0;
 export function updateHazards(w, g, dt) {
   const { pl, s, fx, a } = g, P = pl.pos, crouch = pl.crouch, onG = pl.ground, moving = pl.walk > 0.4, t = s.time; g.slow = 1; pl.wetFeet = false; let geiger = 0;
   const once = (h, on) => { const f = on && !h.in; h.in = on; return f; };
   // things underfoot that roll or shift
-  const A0 = w.areas.find((q) => q.zone === g.zone && Math.abs(q.y - P.y) < 0.2); if (A0?.slips && onG && !pl.tumble) for (const q of A0.slips) { let dx = P.x - q.x, dz = P.z - q.z; if (Math.abs(dx) > 1.6 || Math.abs(dz) > 1.6) { q.in = false; continue; } if (q.x2 !== undefined) { const ux = q.x2 - q.x, uz = q.z2 - q.z, k = clamp((dx * ux + dz * uz) / (ux * ux + uz * uz)); dx -= ux * k; dz -= uz * k; } if (once(q, moving && Math.hypot(dx, dz) < q.r) && Math.random() < (q.stone ? 0.022 : 0.06) * (crouch ? 0.35 : 1)) g.slip(q.stone ? 'loose stones' : 'a loose pipe', q.stone ? 'Loose stones roll under your foot' : 'A pipe rolls out from under you'); }
+  const A0 = w.areas.find((q) => q.zone === g.zone && Math.abs(q.y - P.y) < 0.2); if (A0?.slips && onG && !pl.tumble) for (const q of A0.slips) { let dx = P.x - q.x, dz = P.z - q.z; if (Math.abs(dx) > 1.6 || Math.abs(dz) > 1.6) { q.in = false; continue; } if (q.x2 !== undefined) { const ux = q.x2 - q.x, uz = q.z2 - q.z, k = clamp((dx * ux + dz * uz) / (ux * ux + uz * uz)); dx -= ux * k; dz -= uz * k; } if (once(q, moving && Math.hypot(dx, dz) < q.r) && Math.random() < (q.p ?? (q.stone ? 0.022 : 0.06)) * (crouch ? 0.35 : 1)) q.bucket ? g.slip('a bucket', 'You trip over the bucket you knocked down') : g.slip(q.stone ? 'loose stones' : 'a loose pipe', q.stone ? 'Loose stones roll under your foot' : 'A pipe rolls out from under you'); }
   if (onG && moving && Math.random() < (dt / 60) * 0.01) g.slip('a fall', 'Your foot goes out from under you for no reason at all');
   for (const q of g.spills) if (t - q.t > 5 && once(q, onG && moving && Math.abs(P.y - q.y) < 0.4 && dist2(P.x, P.z, q.x, q.z) < q.r) && Math.random() < q.slip) g.slip(...{ vomit: ['vomit', 'You slip in vomit'], pee: ['urine', 'You slip in your own urine'], poop: ['faeces', 'You slip in it. It is all up your side.'], drops: ['blood', 'You slip on your own blood'] }[q.kind]);
   // wading
@@ -211,7 +239,7 @@ export function updateHazards(w, g, dt) {
       case 'radiation': if (d < h.r * 1.6 && same) { const k = clamp(1 - d / (h.r * 1.6)); geiger = Math.max(geiger, k); s.raw('radiation', (h.hot ? 15 : 3.4) * k * k * dt, h.hot ? 'Glowing waste barrel' : 'Radioactive barrels'); if (h.hot && k > 0.2) s.say('hot', 'It glows. Your teeth ache. Get away from it.', 14, 'bad'); else if (k > 0.35) s.say('rad', 'You feel a dry heat with no source. Radiation.', 22, 'bad'); } break;
       case 'toxic': if (d < h.r && same) { const k = s.respirator ? 0.45 : 1; s.raw('poison', 1.3 * k * dt, 'Leaking barrels'); s.raw('chemical', 0.9 * k * dt, 'Leaking barrels'); s.say('tox', 'Those barrels are leaking something', 22, 'bad'); } if (d < 9 && Math.random() < dt * 4) fx.add({ x: h.x + rnd(-0.5, 0.5), y: h.y + 0.7, z: h.z + rnd(-0.5, 0.5), vy: 0.12, vx: rnd(-0.1, 0.1), vz: rnd(-0.1, 0.1), life: 3, s0: 0.2, s1: 1, a: 0.16, r: 0.4, gr: 0.75, b: 0.2, zone: h.zone }); break;
       case 'gascloud': h.life -= dt; if (h.life <= 0) { h.r = 0; break; } if (Math.random() < dt * 22) fx.add({ x: h.x + rnd(-1, 1), y: h.y + rnd(0.2, 1.8), z: h.z + rnd(-1, 1), vx: rnd(-0.5, 0.5), vz: rnd(-0.5, 0.5), vy: 0.1, drag: 0.6, life: 4, s0: 0.6, s1: 2, a: 0.26, r: 0.45, gr: 0.75, b: 0.2, zone: h.zone }); if (inside) { const k = s.respirator ? 0.4 : 1; s.raw('poison', 5 * k * dt, 'Poison gas'); s.raw('breathe', 12 * k * dt, 'Poison gas'); s.raw('vision', 5 * dt, 'Poison gas'); s.say('gas', 'Poison gas. Get out.', 6, 'bad'); } break;
-      case 'web': if (h.done) break; { const q = Math.abs((P.x - h.x) * h.n.x + (P.z - h.z) * h.n.z), l = Math.abs((P.x - h.x) * h.n.z - (P.z - h.z) * h.n.x); if (Math.abs(P.y + 1 - h.y) < 1.3 && q < 0.3 && l < h.r) { g.slow = Math.min(g.slow, 0.3); h.load = (h.load || 0) + dt * (moving ? 1 : 0); if (h.load > 0.35) { clearWeb(h, g); if (Math.random() < 0.5) s.add('mental', 9, false, 'Walking into a spider web'); if (h.spiders) { h.spiders = false; s.hurt(1.5, 'a spider bite'); s.add('poison', 6); s.log('Something in the web bites your neck', 'bad'); } if (Math.random() < 0.5) g.faceWeb(); else s.say('web', 'You walk through a spider web', 6); } } } break;
+      case 'web': if (h.done) break; { const q = Math.abs((P.x - h.x) * h.n.x + (P.z - h.z) * h.n.z), l = Math.abs((P.x - h.x) * h.n.z - (P.z - h.z) * h.n.x); if (Math.abs(P.y + 1 - h.y) < 1.3 && q < 0.3 && l < h.r) { g.slow = Math.min(g.slow, 0.22); h.load = (h.load || 0) + dt * (moving ? 1 : 0); if (h.load > 0.32) { h.load = 0; tearWeb(h, g); if (!h.faced) { h.faced = true; if (h.spiders) { h.spiders = false; s.hurt(0.8, 'a spider bite'); s.add('poison', 3); s.log('Something in the web bites your neck', 'bad'); } if (Math.random() < 0.6) { g.faceWeb(); s.add('mental', 6, false, 'Walking into a spider web'); } else if (Math.random() < 0.5) g.faceWeb(true); else s.say('web', 'You push into a spider web', 6); } } } } break;
       case 'trip': if (h.done) break; { const ax = h.axis === 'x', q = ax ? P.x - h.x : P.z - h.z, l = ax ? P.z - h.z : P.x - h.x; if (same && Math.abs(l) < 0.8 && Math.abs(q) < 0.14 && P.y < h.y + 0.2) trip(h, g); } break;
       case 'bear': if (!h.done && feet) { spring(h, g); s.hurt(32, 'a bear trap'); s.cut(34, 0.3); s.add('bones', 38, true); s.add('infection', 6, true); pl.held = 2.4; a.grunt(1.3); s.log('A bear trap closes on your leg. You feel the bone go.', 'bad'); } break;
       case 'mouse': if (!h.done && feet) { h.done = true; h.mesh.bar.rotation.x = -Math.PI / 2; a.burst({ f: 2400, dur: 0.03, vol: 0.4 }); s.hurt(2.5, 'a mouse trap'); pl.kick = 0.4; s.log('A mouse trap snaps on your toe', ''); } break;
@@ -259,7 +287,12 @@ function fire(h, w, g, dt, d, same) {
   if (same && d < h.r + 0.2) { s.hurt(11 * dt, 'fire'); s.warm(17 * dt, 'Fire'); s.say('fire', 'You are on fire', 3, 'bad'); } else if (same && d < h.r + 2) { s.warm(2.4 * dt, 'Standing by a fire'); s.raw('breathe', 2 * dt, 'Smoke'); }
   h.tick = (h.tick || 0) - dt; if (h.tick <= 0) { h.tick = 0.5; g.spark(h, 0.35, h.r + 0.5); }
 }
-export function clearWeb(h, g) { if (h.done) return; h.near = null; h.done = true; h.mesh.visible = false; g.a.burst({ f: 1500, dur: 0.2, vol: 0.14 }); g.fx.puff({ x: h.x, y: h.y, z: h.z }, 8, { r: 0.6, gr: 0.6, b: 0.55, a: 0.25 }); }
+export function clearWeb(h, g) { for (let i = 0; i < 9 && !h.done; i++) tearWeb(h, g); }
+// Tear one piece out of a web; the rest hangs on until enough of it has gone.
+export function tearWeb(h, g, p = null) {
+  if (h.done) return; const l = h.parts.filter((q) => !q.t); if (!l.length) { h.done = true; return; } const at = p || g.pl.eyePos, k = l.sort((a, b) => a.c.distanceTo(at) - b.c.distanceTo(at))[0]; h.torn++; k.t = 0.001; g.a.burst({ f: 1500, dur: 0.16, vol: 0.16, a: 0.02 }); g.a.burst({ f: 3800, dur: 0.1, vol: 0.07, at: 0.05 }); if (l.length <= 2) h.done = true;
+  const a = k.m.geometry.attributes, P = a.position, F = a.fade, base = P.array.slice(), b0 = F.array.slice(), d = g.pl.fwd; g.w.anims.push((dt) => { k.t += dt; const t = Math.min(1, k.t / 0.9), e = 1 - (1 - t) ** 3; for (let i = 0; i < P.count; i++) { const w = k.w[i]; P.array[i * 3] = base[i * 3] + d.x * e * w * 0.35; P.array[i * 3 + 1] = base[i * 3 + 1] - e * w * 0.9; P.array[i * 3 + 2] = base[i * 3 + 2] + d.z * e * w * 0.35; if (w > 0.45) F.array[i] = b0[i] * (k.cut[i >> 1] ? Math.max(0, 1 - t * 2.4) : 1); } P.needsUpdate = F.needsUpdate = true; return t >= 1; }); if (h.done) for (const q of h.parts) if (!q.t) { h.torn++; q.t = 0.001; q.m.visible = false; }
+}
 
 export function thrownAt(p, w, g) { // a tossed bit of scrap sets things off safely
   for (const B of w.barrels) if (B.kind === 'boom' && !B.gone && dist2(p.x, p.z, B.x, B.z) < 0.5 && Math.abs(p.y - B.y - 0.4) < 0.7) g.lightBarrel(B, 0.6);

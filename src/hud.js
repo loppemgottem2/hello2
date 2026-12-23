@@ -4,6 +4,7 @@ import { STATS, KEYS, ILL } from './survival.js';
 import { drawPaper } from './textures.js';
 import { clamp, lerp, damp, rnd, Rng } from './util.js';
 import { INV } from './items.js';
+import { Face } from './face.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -103,7 +104,7 @@ export class Hud {
   constructor(onUse, renderer) {
     this.bar = new BloodBar(renderer); this.onUse = onUse; const r = $('stats'); this.sel = null; this.el = {}; r.innerHTML = '';
     for (const k of KEYS) { const s = STATS[k], b = document.createElement('button'); b.className = 'stat'; b.setAttribute('aria-label', s.name); b.innerHTML = `<b></b><span class="tube"><i style="background:${s.color}"></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${s.icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); this.select(this.sel === k ? null : k); b.blur(); }; r.append(b); this.el[k] = { b, f: b.querySelector('i'), g: b.querySelector('b'), sh: -1, gt: 0 }; }
-    this.web = $('web'); this.webc = 0;
+    this.face = new Face($('web'));
   }
   select(k) { this.sel = k; for (const q of KEYS) this.el[q].b.classList.toggle('sel', q === k); const p = $('info'); p.hidden = !k; if (k) { const s = STATS[k]; p.innerHTML = `<b></b><p>${s.what}</p><dl><dt id="whyt">Why it went up</dt><dd id="why"></dd><dt>Goes up from</dt><dd>${s.up}</dd><dt>Comes down with</dt><dd>${s.down}</dd></dl>`; this.title = p.querySelector('b'); this.whyT = 0; } }
   // What actually pushed this bar up this round, biggest first.
@@ -128,13 +129,5 @@ export class Hud {
   prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { $('ptext').textContent = t; $('pkey').textContent = k; $('pring').style.width = (prog || 0) * 100 + '%'; } $('dot').classList.toggle('on', !!t); }
   inv(o) { const r = $('inv'); r.innerHTML = ''; let i = 1; this.slots = []; for (const k in INV) if (o[k]) { const b = document.createElement('button'); b.innerHTML = `<kbd>${i}</kbd><span>${INV[k].name}</span><em>${o[k] > 1 ? '×' + o[k] : ''}</em>`; b.title = INV[k].verb; b.onclick = (e) => { e.stopPropagation(); this.onUse(k); b.blur(); }; r.append(b); this.slots.push(k); i++; } }
   note(t) { const n = $('note'), c = document.createElement('canvas'), h = Math.round(300 + t.length * 1.1); c.width = 640; c.height = h; drawPaper(c.getContext('2d'), 640, h, new Rng(t.length * 131 + t.charCodeAt(3))); n.style.backgroundImage = `url(${c.toDataURL()})`; n.textContent = t; n.hidden = false; clearTimeout(this.nt); this.nt = setTimeout(() => (n.hidden = true), 11000); }
-}
-// Silk stuck to your face: drawn once per web, thins out as you claw it off.
-export function drawFaceWeb(cv) {
-  const w = (cv.width = 640), h = (cv.height = 400), c = cv.getContext('2d'), cx = rnd(200, 440), cy = rnd(120, 280); c.fillStyle = 'rgba(150,150,140,.34)'; c.fillRect(0, 0, w, h);
-  const N = 19, sp = Array.from({ length: N }, (_, i) => (i / N) * 6.283 + rnd(-0.14, 0.14)); c.lineCap = 'round';
-  for (const [o, col, k] of [[3, 'rgba(0,0,0,.35)', 1.6], [0, 'rgba(214,212,200,.8)', 1]]) { c.strokeStyle = col; for (const a of sp) { c.lineWidth = 2.6 * k; c.beginPath(); c.moveTo(cx + o, cy + o); c.quadraticCurveTo(cx + Math.cos(a) * 240 + o, cy + Math.sin(a) * 200 + 14 + o, cx + Math.cos(a) * 560, cy + Math.sin(a) * 460); c.stroke(); } for (let q = 16; q < 470; q += rnd(13, 27)) for (let i = 0; i < N; i++) { if (rnd() < 0.12) continue; const a = sp[i], b = sp[(i + 1) % N] + (i === N - 1 ? 6.283 : 0), m = (a + b) / 2; c.lineWidth = rnd(1, 2.4) * k; c.beginPath(); c.moveTo(cx + Math.cos(a) * q + o, cy + Math.sin(a) * q * 0.85 + o); c.quadraticCurveTo(cx + Math.cos(m) * q * 0.82 + o, cy + Math.sin(m) * q * 0.72 + o, cx + Math.cos(b) * q + o, cy + Math.sin(b) * q * 0.85 + o); c.stroke(); } }
-  for (let i = 0; i < 26; i++) { const x = rnd(w), y = rnd(h), r = rnd(4, 26), g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(200,198,186,.5)'); g.addColorStop(1, 'rgba(200,198,186,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-  for (let i = 0; i < 9; i++) { const x = rnd(w), y = rnd(h); c.fillStyle = '#14100c'; c.beginPath(); c.ellipse(x, y, 4, 2.6, rnd(3), 0, 7); c.fill(); }
 }
 export { fmt };
