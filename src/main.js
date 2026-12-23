@@ -337,3 +337,6 @@ function frame(now) {
   if (mode === 'play' && !Q.has('lowres')) { if (raw > 0.024 && raw < 0.3) { slowF++; fast = 0; } else if (raw < 0.0175) { fast++; slowF = Math.max(0, slowF - 0.5); } if (slowF > 45 && scale > 0.5) { scale = Math.max(0.5, scale - 0.12); slowF = 0; resize(); } if (fast > 900 && scale < 1) { scale = Math.min(1, scale + 0.1); fast = 0; resize(); } }
 }
 requestAnimationFrame(frame); setGfx(gfx); show('menu'); window.__dbg = { get g() { return g; }, input, post, cam, renderer, begin, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { input.poll(dt); g.update(dt); } }, draw() { post.render(g.scene, cam); }, end, pause, THREE, get hud() { return hud; }, t: { tearWeb, grab, critters, updateHazards, ILL, mount, trip } };
+// The older game lives beside this one as its own page.
+{ const v = document.getElementById('ver'), l = document.getElementById('vers'); v.onclick = () => { l.hidden = !l.hidden; v.setAttribute('aria-expanded', !l.hidden); }; }
+for (const b of document.querySelectorAll('#vers button')) b.onclick = () => { const s = b.lastChild, w = s.textContent; s.textContent = 'loading'; setTimeout(() => (s.textContent = w), 4000); net.close(); location.href = 'versions/1.0.0.html'; };

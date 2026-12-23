@@ -38,6 +38,7 @@
 </section>
 <section id="loading" class="screen" hidden><p id="load"></p></section>
 <section id="pause" class="screen" hidden><h2>Paused</h2><button id="resume" class="go">Keep looking</button><div class="row"><button id="leave">Leave game</button><button id="quit">New facility</button><button id="mute">Sound: on</button></div><label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><label>Graphics <select id="gfx"><option value="low">Low, for slow phones</option><option value="medium">Medium</option><option value="high">High</option></select></label><label>Layout number <input id="lay" type="number" inputmode="numeric" min="1" max="999999999" placeholder="any number"><button id="laygo">Go</button></label>
+<button id="ver" aria-expanded="false" aria-controls="vers">Version: 1.1.0</button><div id="vers" hidden><div class="row"><button data-v="1.0.0">1.0.0<small>original</small></button></div><p class="small">Switching ends the game you are in.</p></div>
 <h3>Play with friends</h3><div id="mp"></div>
 <h3>Notes you found</h3><ul id="notes"></ul>
 <h3>Stats</h3><dl id="recs" class="keys"></dl>

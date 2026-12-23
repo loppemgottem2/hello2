@@ -10,7 +10,7 @@
     "test:play": "node tools/test-play.mjs",
     "test:world": "node tools/test-world.mjs",
     "test:audio": "node tools/test-audio.mjs",
-    "app": "npm run build && mkdir -p www && cp index.html thumb.jpg www/ && cap sync android"
+    "app": "npm run build && mkdir -p www && cp -r index.html thumb.jpg versions www/ && cap sync android"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2",
