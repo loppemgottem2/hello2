@@ -80,6 +80,23 @@ const DEFS = {
     const s = 1 - smooth(0.55, 0.8, at(N.streak, x, y)) * 0.45;
     return { r: lerp(m, c[0] * k, g) * s, g: lerp(m * 0.95, c[1] * k, g) * s, b: lerp(m * 0.86, c[2] * k, g) * s, h: g * 0.8 + f * 0.2, o: 0.95, m: 0 };
   } },
+  tile: { n: 2.2, f(x, y) {
+    const T = 64, u = x % T, v = y % T, i = (x / T) | 0, j = (y / T) | 0;
+    const e = Math.min(u, T - 1 - u, v, T - 1 - v), g = smooth(1, 3, e);
+    const id = at(N.fine, i * 71 + 5, j * 43 + 9), a = at(N.a, x, y), f = at(N.fine, x, y);
+    const miss = id > 0.8 ? 1 : 0;
+    const grime = smooth(0.35, 0.8, a * 0.6 + at(N.streak, x, y) * 0.4);
+    let c = mix3([122, 136, 122], [100, 122, 112], id);
+    c = mix3(c, [58, 50, 34], grime * 0.8);
+    if (miss) c = [66 + f * 24, 62 + f * 22, 54 + f * 20];
+    const k = lerp(0.35, 1, g);
+    return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: miss ? 0.15 + f * 0.2 : g * 0.75, o: miss ? 0.95 : lerp(0.35, 0.85, grime), m: 0 };
+  } },
+  floorOld: { n: 1.6, f(x, y) {
+    const T = 128, u = x % T, v = y % T, i = (x / T) | 0, j = (y / T) | 0, e = Math.min(u, T - 1 - u, v, T - 1 - v), g = smooth(0.5, 2.5, e), a = at(N.a, x, y), f = at(N.fine, x, y), b = at(N.b, x, y);
+    let c = (i + j) & 1 ? [104, 100, 84] : [70, 76, 68]; c = mix3(c, [46, 42, 34], smooth(0.4, 0.85, a * 0.6 + b * 0.4) * 0.75); const w = smooth(0.7, 0.9, at(N.b, x + 200, y + 50)); c = mix3(c, [124, 118, 100], w * 0.35);
+    const k = (0.8 + f * 0.26) * lerp(0.4, 1, g); return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: g * 0.7 + f * 0.12, o: 0.62 + a * 0.3, m: 0 };
+  } },
   smooth: { n: 0.8, f(x, y) { // poured, trowelled concrete
     const a = at(N.a, x, y), f = at(N.fine, x, y), s = at(N.a, y + 90, x + 40), cr = at(N.crack, x + 200, y + 70), crack = smooth(0.968, 0.99, cr); let k = 66 + a * 20 + f * 5; k *= 1 - smooth(0.55, 0.85, s) * 0.22; k *= 1 - crack * 0.7; return { r: k, g: k * 0.985, b: k * 0.95, h: 0.6 + f * 0.05 - crack * 0.6, o: lerp(0.42, 0.7, s), m: 0 };
   } },
@@ -340,7 +357,7 @@ export function buildMaterials(aniso) {
       map: t.map, normalMap: t.normalMap, roughnessMap: t.orm, metalnessMap: t.orm, roughness: 1, metalness: 1, ...p,
     }), opts);
   };
-  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'smooth', 'plate', 'wood', 'pipeOld', 'plasterOld', 'plateOld']) mats[n] = std(n);
+  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'tile', 'smooth', 'plate', 'wood', 'pipeOld', 'plasterOld', 'floorOld', 'plateOld']) mats[n] = std(n);
   mats.grate = std('grate', {}, { alphaTest: 0.5, side: THREE.DoubleSide });
   mats.shell = std('rust', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });
   mats.shellOld = std('pipeOld', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });

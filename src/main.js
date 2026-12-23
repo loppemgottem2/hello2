@@ -120,7 +120,7 @@ class Game {
   // Dust hangs in some parts of a room and not in others, and comes and goes. Never over the pool.
   dust(under, dt) {
     const m = this.motes.u, z = this.zone, a = z.air, thick = { dusty: 3.2, pollen: 2.6, smog: 1.8 }[a], R = (this.poolR ??= this.L.rooms.find((r) => r.kind === 'pool')); m.uPool.value.set(R.x0, R.z0, R.x1, R.z1);
-    const c = Math.sin(this.s.time * 0.05 + z.x0 * 1.7 + z.z0 * 2.3 + z.y0), k = clamp((c + 0.05) / 0.5), want = z.room.kind === 'pool' ? 0 : (thick || (a === 'clear' ? 0.75 : 1)) * (thick ? 0.35 + 0.65 * k : k);
+    const want = z.room.kind === 'pool' ? 0 : thick || (a === 'clear' ? 0.75 : 1); // the same strengths as 1.0.0; where it hangs in the room is up to the shader
     this.dustK = damp(this.dustK || 0, want, 0.7, dt); m.uUnder.value = under ? 1 : 0; m.uK.value = under ? 1.6 : this.dustK; this.motes.pts.visible = under || this.dustK > 0.01;
     m.uTint.value.set(...(under ? [0.4, 0.8, 0.7] : a === 'pollen' ? [1, 1, 0.45] : [1, 0.9, 0.72]));
   }

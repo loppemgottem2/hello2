@@ -174,11 +174,11 @@ export class World {
       const k = r.id * 2 + (r.dbl ? 0 : level);
       if (zoneHere) {
         const kind = r.kinds[level];
-        const wall = kind === 'pool' ? 'concrete' : kind === 'lab' ? rng.pick(['plaster', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
-        const floor = kind === 'pool' || kind === 'lab' ? 'smooth' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'concrete', 'concrete', 'plate', 'smooth']);
+        const wall = kind === 'pool' ? 'tile' : kind === 'lab' ? rng.pick(['tile', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
+        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate']);
         this.zones.set(k, {
           key: k, room: r, level, kind, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: level * H, y1: r.dbl ? TOP : level ? TOP : CEIL,
-          lights: [], air: r.air[level], wall, dado: wall === 'brick' || kind === 'pool' ? null : 'dado', floor, visited: false,
+          lights: [], air: r.air[level], wall, dado: wall === 'brick' || wall === 'tile' ? null : 'dado', floor, visited: false,
         });
       }
       if (level === 0 || r.upper || r.dbl) {
@@ -195,7 +195,7 @@ export class World {
     if (rng.chance(0.09) && roomy.length) { const z = roomy.pop(); z.theme = 'webs'; if (z.air === 'gas') z.air = 'dusty'; }
     for (const z of some) if (z.level === 0 && !z.theme && rng.chance(0.075)) { z.flood = rng.pick([rng.range(0.05, 0.12), rng.range(0.14, 0.24), rng.range(0.26, 0.38)]); z.murk = rng.pick(['clear', 'silt', 'worms', 'trash', 'worms', 'silt']); }
     for (const d of L.doors) if (d.level === 0) { const q = [d.a, d.b].map((i) => this.zones.get(i * 2)?.flood || 0); if (q[0] || q[1]) { d.sill = Math.max(...q) + 0.025; d.leaf = false; } }
-    themes(this);
+    rng.side(() => themes(this));
   }
   initOcc(a) {
     const { L } = this, r = a.room;
@@ -344,8 +344,8 @@ export class World {
         // floor
         if (!(r.dbl && (level === 1 || r.kind === 'pool'))) {
           const h = this.floorHoles.get(`${cx},${cz},${level}`);
-          b.face(zone.floor, V(x0, y0, z1), V(1, 0, 0), V(0, 0, -1), C, C, h && { u0: h.x0 - x0, u1: h.x1 - x0, v0: z1 - h.z1, v1: z1 - h.z0 }, 0.8);
-          const bot = level ? CEIL : -1.2, m = zone.floor === 'wood' ? 'wood' : zone.floor === 'smooth' ? 'smooth' : zone.floor === 'plate' ? 'metal' : 'concrete';
+          b.face(zone.floor === 'plate' ? 'floorPlate' : zone.floor, V(x0, y0, z1), V(1, 0, 0), V(0, 0, -1), C, C, h && { u0: h.x0 - x0, u1: h.x1 - x0, v0: z1 - h.z1, v1: z1 - h.z0 }, 0.8);
+          const bot = level ? CEIL : -1.2, m = zone.floor === 'wood' ? 'wood' : zone.floor === 'smooth' || zone.floor === 'tile' || (zone.floor === 'plate' && b.clean.has(zone.key)) ? 'smooth' : zone.floor === 'plate' ? 'metal' : 'concrete';
           if (!h) this.col(x0, bot, z0, x1, y0, z1, m);
           else {
             this.col(x0, bot, z0, h.x0, y0, z1, m); this.col(h.x1, bot, z0, x1, y0, z1, m);
@@ -355,7 +355,7 @@ export class World {
               const e = 0.1; this.col(h.x0 - e, h.lo - 0.16, h.z0 - e, h.x1 + e, h.lo, h.z1 + e, 'concrete');
               this.col(h.x0 - e, h.lo, h.z0 - e, h.x0, CEIL, h.z1 + e); this.col(h.x1, h.lo, h.z0 - e, h.x1 + e, CEIL, h.z1 + e); this.col(h.x0, h.lo, h.z0 - e, h.x1, CEIL, h.z0); this.col(h.x0, h.lo, h.z1, h.x1, CEIL, h.z1 + e);
             }
-            this.rim(h, zone.floor, y0, true); this.rimWall(h, CEIL, y0);
+            this.rim(h, zone.floor === 'plate' ? 'floorPlate' : zone.floor, y0, true); this.rimWall(h, CEIL, y0);
           }
           if (level && this.zones.has(r.id * 2)) { // ceiling of the room below
             b.zone = r.id * 2;
@@ -445,8 +445,8 @@ export class World {
       const door = { open: false, ang: 0, dir: rng.sign(), c, g, base, stuck: rng.chance(0.32) ? rng.int(1, 2) : 0, want: 1 };
       d.door = door; c.door = door;
       this.interactables.push({ kind: 'door', pos: V(d.px, y + 1.2, d.pz), r: 0.75, label: () => (door.open ? 'Close door' : door.tried ? 'Pull harder' : 'Open door'), door, skip: c });
-      dressDoor(this, d, door); if (d.secret) { door.secretly = d.secret; door.stuck = 0; c.x0 -= 0.08; c.x1 += 0.08; c.z0 -= 0.08; c.z1 += 0.08; const it = this.interactables[this.interactables.length - 1]; it.r = 0.4; it.label = () => (door.open ? 'Push the wall shut' : door.secretly ? 'This part of the wall gives' : 'Pull the wall open'); }
-      if (!d.secret && !d.drown && !door.boards && !door.lock && rng.chance(0.3)) { door.open = true; door.stuck = 0; door.ang = 1; c.on = false; g.rotation.y = base + 1.75 * door.dir; }
+if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0; door.ang = 1; c.on = false; g.rotation.y = base + 1.75 * door.dir; }
+      if (!door.open) rng.side(() => dressDoor(this, d, door)); if (d.secret) { door.secretly = d.secret; door.stuck = 0; c.x0 -= 0.08; c.x1 += 0.08; c.z0 -= 0.08; c.z1 += 0.08; const it = this.interactables[this.interactables.length - 1]; it.r = 0.4; it.label = () => (door.open ? 'Push the wall shut' : door.secretly ? 'This part of the wall gives' : 'Pull the wall open'); }
     }
   }
 
@@ -484,7 +484,7 @@ export class World {
     const dirAng = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][a.sdir], n = 36;
     const gap = (t) => { const f = (q, w) => Math.abs(Math.atan2(Math.sin(t - q), Math.cos(t - q))) < w; return f(dirAng, 0.17) || f(a.ladder, 0.1); };
     const pt = (t, y) => V(a.cx + Math.cos(t) * (a.R + 0.08), H + y, a.cz + Math.sin(t) * (a.R + 0.08));
-    const f0 = rng.int(0, n), f1 = rng.int(5, 14), fine = (i) => (i - f0 + n) % n < f1; // one stretch was replaced and has not rusted yet
+    const [f0, f1] = rng.side(() => [rng.int(0, n), rng.int(5, 14)]), fine = (i) => (i - f0 + n) % n < f1; // one stretch was replaced and has not rusted yet
     const fate = Array.from({ length: n }, () => (rng.chance(0.07) ? 'gone' : rng.chance(0.13) ? 'loose' : 'ok'));
     for (let i = 0; i < n; i++) {
       const t0 = (i / n) * 6.28318, t1 = ((i + 1) / n) * 6.28318, tm = (t0 + t1) / 2;
@@ -574,7 +574,7 @@ export class World {
     b.zone = zone.key;
     // deck
     const W = r.x1 - r.x0, D = r.z1 - r.z0;
-    b.face('smooth', V(r.x0, 0, r.z1), V(1, 0, 0), V(0, 0, -1), W, D, { u0: p.x0 - r.x0, u1: p.x1 - r.x0, v0: r.z1 - p.z1, v1: r.z1 - p.z0 }, 0.8);
+    b.face('tile', V(r.x0, 0, r.z1), V(1, 0, 0), V(0, 0, -1), W, D, { u0: p.x0 - r.x0, u1: p.x1 - r.x0, v0: r.z1 - p.z1, v1: r.z1 - p.z0 }, 0.8);
     this.col(r.x0, B, r.z0, p.x0, 0, r.z1, 'concrete'); this.col(p.x1, B, r.z0, r.x1, 0, r.z1, 'concrete');
     this.col(p.x0, B, r.z0, p.x1, 0, p.z0, 'concrete'); this.col(p.x0, B, p.z1, p.x1, 0, r.z1, 'concrete');
     this.col(p.x0, B - 1, p.z0, p.x1, B, p.z1, 'concrete');
@@ -583,7 +583,7 @@ export class World {
     for (const [x0, z0, x1, z1] of [[p.x0 - e, p.z0 - e, p.x1 + e, p.z0], [p.x0 - e, p.z1, p.x1 + e, p.z1 + e], [p.x0 - e, p.z0, p.x0, p.z1], [p.x1, p.z0, p.x1 + e, p.z1]]) b.box('concrete', x0, -0.02, z0, x1, 0.05, z1, 'B');
     // shaft walls: tile near the top, raw concrete below
     const PW = p.x1 - p.x0, PD = p.z1 - p.z0;
-    for (const [m, y0, y1] of [['smooth', -3.5, 0.04], ['concrete', B, -3.5]]) {
+    for (const [m, y0, y1] of [['tile', -3.5, 0.04], ['concrete', B, -3.5]]) {
       b.face(m, V(p.x0, y0, p.z1), V(0, 0, -1), UP, PD, y1 - y0); b.face(m, V(p.x1, y0, p.z0), V(0, 0, 1), UP, PD, y1 - y0);
       b.face(m, V(p.x0, y0, p.z0), V(1, 0, 0), UP, PW, y1 - y0); b.face(m, V(p.x1, y0, p.z1), V(-1, 0, 0), UP, PW, y1 - y0);
     }
@@ -618,11 +618,11 @@ export class World {
     for (let a = p.balA; a <= p.len + 0.01; a += 1.9) { const A = q(a, 0, 0), Z = q(a, p.balcony, 0); this.runs.push({ x0: Math.min(A.x, Z.x) - 0.06, x1: Math.max(A.x, Z.x) + 0.06, y0: H - 1.36, y1: H - 0.04, z0: Math.min(A.z, Z.z) - 0.06, z1: Math.max(A.z, Z.z) + 0.06 }); b.tube('rust', q(a, 0, H - 0.1), q(a, p.balcony, H - 0.1), 0.06, { seg: 4 }); b.tube('rust', q(a, p.balcony, H - 0.1), q(a, 0.1, H - 1.3), 0.04, { seg: 5 }); }
     b.tube('rust', q(p.balA, p.balcony, H - 0.1), q(p.len, p.balcony, H - 0.1), 0.07, { seg: 4 });
     const rail = (p0, p1, loose) => {
-      const len = p0.distanceTo(p1), RM = rng.chance(0.4) ? 'paint' : 'paintYellow', n = Math.max(1, Math.round(len / 1.1)), at = (t, y) => p0.clone().lerp(p1, t).setY(H + y);
+      const len = p0.distanceTo(p1), RM = rng.side(() => (rng.chance(0.4) ? 'paint' : 'paintYellow')), n = Math.max(1, Math.round(len / 1.1)), at = (t, y) => p0.clone().lerp(p1, t).setY(H + y);
       for (let i = 0; i <= n; i++) b.tube(RM, at(i / n, 0), at(i / n, 1.05), 0.03, { seg: 7 });
       for (let i = 0; i < n; i++) {
         const bad = loose && rng.chance(0.2);
-        if (!bad && loose && rng.chance(0.12)) { b.tube('rust', at(i / n, 1.05), at((i + 0.3) / n, 0.66), 0.026, { seg: 7 }); b.tube('rust', at((i + 1) / n, 0.55), at((i + 0.72) / n, 0.2), 0.026, { seg: 7 }); continue; }
+        if (!bad && loose && rng.side(() => rng.chance(0.12))) { b.tube('rust', at(i / n, 1.05), at((i + 0.3) / n, 0.66), 0.026, { seg: 7 }); b.tube('rust', at((i + 1) / n, 0.55), at((i + 0.72) / n, 0.2), 0.026, { seg: 7 }); continue; }
         if (!bad) for (const y of [0.55, 1.05]) b.tube(RM, at(i / n, y), at((i + 1) / n, y), 0.026, { seg: 7 });
         const w = bad ? { kind: 'rail', mesh: null, cols: [], strength: rng.range(0.3, 0.8), load: 0 } : null;
         if (bad) {

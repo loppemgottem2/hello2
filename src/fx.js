@@ -64,7 +64,7 @@ export class Motes {
           vec3 p = mod(q - uC + B * 0.5, B) - B * 0.5 + uC; vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float d = -mv.z;
           gl_PointSize = clamp((0.004 + 0.007 * fract(s.x * 91.0)) * uH / max(d, 0.1), 1.0, 7.0); vA = (torch(p) * 0.55 + dot(uDyn, vec3(0.05)) * uPower) * uK * smoothstep(0.2, 0.7, d);
           float patches = 0.5 + 0.5 * sin(p.x * 0.7 + uT * 0.06 + sin(p.z * 0.45)) * sin(p.z * 0.8 - uT * 0.045 + p.y * 0.9), inPool = step(uPool.x, p.x) * step(p.x, uPool.z) * step(uPool.y, p.z) * step(p.z, uPool.w);
-          vA *= uUnder > 0.5 ? smoothstep(-3.0, -3.8, p.y) : smoothstep(0.38, 0.68, patches) * (1.0 - inPool); }`,
+          vA *= uUnder > 0.5 ? smoothstep(-3.0, -3.8, p.y) : smoothstep(0.24, 0.5, patches) * (1.0 - inPool); }`,
       fragmentShader: `varying float vA; uniform vec3 uTint; void main() { gl_FragColor = vec4(uTint, vA * smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5))); }`,
     })); this.pts.frustumCulled = false; this.pts.renderOrder = 6; scene.add(this.pts);
   }

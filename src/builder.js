@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { mats } from './textures.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, smooth: 3, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, plateOld: 1.6, peelBack: 4 };
+const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, smooth: 3, floorPlate: 1.6, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, floorOld: 2.4, plateOld: 1.6, peelBack: 4 };
 // What a room that never rusted is made of instead.
-export const CLEAN = { rust: 'pipeOld', pipe: 'pipeOld', plaster: 'plasterOld', plasterBlue: 'plasterOld', brick: 'plasterOld', plate: 'plateOld', concrete: 'concrete', shell: 'shellOld' };
+export const CLEAN = { rust: 'pipeOld', pipe: 'pipeOld', plaster: 'plasterOld', plasterBlue: 'plasterOld', brick: 'plasterOld', plate: 'plateOld', floorPlate: 'floorOld', concrete: 'concrete', shell: 'shellOld' };
 
 export class Builder {
   constructor() { this.buckets = new Map(); this.zone = 0; this.clean = new Set(); }
   bucket(mat) {
-    if (this.clean.has(this.zone)) mat = CLEAN[mat] || mat;
+    if (this.clean.has(this.zone)) mat = CLEAN[mat] || mat; if (mat === 'floorPlate') mat = 'plate'; // floors only: tables and machines keep plain steel
     const k = mat + '|' + this.zone;
     let b = this.buckets.get(k);
     if (!b) this.buckets.set(k, (b = { mat, zone: this.zone, pos: [], nor: [], uv: [], idx: [], cut: mat.startsWith('shell') || mat === 'dark' ? [] : null }));

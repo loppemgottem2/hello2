@@ -66,13 +66,13 @@ function attempt(rng) {
   if (!pool) return null;
 
   // Fill what is left with rectangles; one-cell-wide leftovers become corridors.
-  const flipScan = rng.chance(0.5);
+  const flipScan = rng.chance(0.5), grown = rng.side(() => rng.chance(0.5)); // half of all buildings have the exact 1.0.0 rooms
   for (let p = 0; p < N; p++) for (let q = 0; q < N; q++) {
     const x = flipScan ? p : q, z = flipScan ? q : p;
     if (own[x][z] !== -1) continue;
     let tw = rng.int(2, 4), th = rng.int(2, 3);
-    if (rng.chance(0.12)) { tw = 5; th = 4; } else if (rng.chance(0.09)) tw = th = 1; // a hall, or hardly more than a cupboard
-    else if (rng.chance(0.18)) { if (rng.chance(0.5)) tw = 1; else th = 1; }
+    const big = grown ? rng.side(() => rng.weighted({ no: 79, hall: 12, cupboard: 9 })) : 'no'; if (rng.chance(0.18)) { if (rng.chance(0.5)) tw = 1; else th = 1; }
+    if (big === 'hall') { tw = 5; th = 4; } else if (big === 'cupboard') tw = th = 1; // a hall, or hardly more than a cupboard
     let run = 1; while (free(x, z, run + 1, 1)) run++;
     if (run - tw === 1) tw = run <= 4 ? run : tw - 1 || 1;
     let w = Math.min(run, tw), h = 1;
@@ -181,12 +181,12 @@ function attempt(rng) {
   const stairs = [];
   const mkStairs = (room, fn) => {
     const st = { room, steps: [] };
-    let bad = 0; const worn = rng.chance(0.3); // most flights are still whole
+    let bad = 0; const worn = rng.chance(0.45), spare = rng.side(() => rng.chance(0.33)); // most flights are still whole
     for (let i = 0; i < STEPS; i++) {
       const weak = worn && i > 2 && i < STEPS - 1 && bad < 2 && rng.chance(0.3);
       const gone = worn && !weak && i > 3 && i < STEPS - 2 && bad < 1 && rng.chance(0.1);
       bad = weak || gone ? bad + 1 : 0;
-      st.steps.push({ ...fn(i), y: (i + 1) * RISE, weak, gone });
+      st.steps.push({ ...fn(i), y: (i + 1) * RISE, weak: weak && !spare, gone: gone && !spare });
     }
     stairs.push(st);
     return st;

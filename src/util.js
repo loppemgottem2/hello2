@@ -7,6 +7,8 @@ export class Rng {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
+  // Rolls for what 1.1.0 adds come from their own stream, so the 1.0.0 building underneath stays the same.
+  side(fn) { const s = this.s; this.s = this.t ?? (Math.imul(s, 48271) >>> 0 || 7); try { return fn(); } finally { this.t = this.s; this.s = s; } }
   range(a, b) { return a + (b - a) * this.f(); }
   int(a, b) { return Math.floor(this.range(a, b + 1)); }
   chance(p) { return this.f() < p; }
