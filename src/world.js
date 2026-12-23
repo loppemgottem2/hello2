@@ -171,7 +171,7 @@ export class World {
       if (zoneHere) {
         const kind = r.kinds[level];
         const wall = kind === 'pool' ? 'tile' : kind === 'lab' ? rng.pick(['tile', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
-        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate']);
+        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'lino', 'lino']);
         this.zones.set(k, {
           key: k, room: r, level, kind, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: level * H, y1: r.dbl ? TOP : level ? TOP : CEIL,
           lights: [], air: r.air[level], wall, dado: wall === 'brick' || wall === 'tile' ? null : 'dado', floor, visited: false,
@@ -251,7 +251,8 @@ export class World {
       if (wall) {
         const side = rng.int(0, 3), len = wallLen(r, side);
         if (len < w + 0.5 || (tall && a.tallBlock?.has(side))) continue;
-        const [px, pz] = wallPoint(r, side, rng.range(w / 2 + 0.2, len - w / 2 - 0.2), d / 2 + WT + 0.06);
+        const at = rng.range(w / 2 + 0.2, len - w / 2 - 0.2); if ((a.wallUsed || []).some(([s, q, c]) => s === side && Math.abs(q - at) < c + w / 2)) continue;
+        const [px, pz] = wallPoint(r, side, at, d / 2 + WT + 0.06);
         x = px; z = pz; rot = SIDE_ROT[side];
       } else {
         rot = rng.int(0, 3);
@@ -324,7 +325,7 @@ export class World {
         if (!(r.dbl && (level === 1 || r.kind === 'pool'))) {
           const h = this.floorHoles.get(`${cx},${cz},${level}`);
           b.face(zone.floor, V(x0, y0, z1), V(1, 0, 0), V(0, 0, -1), C, C, h && { u0: h.x0 - x0, u1: h.x1 - x0, v0: z1 - h.z1, v1: z1 - h.z0 }, 0.8);
-          const bot = level ? CEIL : -1.2, m = zone.floor === 'wood' ? 'wood' : zone.floor === 'plate' ? 'metal' : 'concrete';
+          const bot = level ? CEIL : -1.2, m = zone.floor === 'wood' ? 'wood' : zone.floor === 'lino' ? 'lino' : zone.floor === 'plate' ? 'metal' : 'concrete';
           if (!h) this.col(x0, bot, z0, x1, y0, z1, m);
           else {
             this.col(x0, bot, z0, h.x0, y0, z1, m); this.col(h.x1, bot, z0, x1, y0, z1, m);
@@ -565,25 +566,25 @@ export class World {
     b.face('concrete', V(p.x0, B, p.z1), V(1, 0, 0), V(0, 0, -1), PW, PD);
     // pillars, leaning or broken off, none matching another
     const any = () => [rng.range(p.x0 + 0.9, p.x1 - 0.9), rng.range(p.z0 + 0.9, p.z1 - 0.9)], posts = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       let [x, z] = any(); for (let k = 0; k < 12 && posts.some((q) => dist2(q[0], q[1], x, z) < 1.7); k++) [x, z] = any(); const rad = rng.range(0.1, 0.22), top = i < 2 ? rng.range(-1, -2) : rng.range(-2.5, -8), lean = rng.range(0, 0.9), a = rng.range(0, 6.28), t = V(clamp(x + Math.cos(a) * lean, p.x0 + 0.3, p.x1 - 0.3), top, clamp(z + Math.sin(a) * lean, p.z0 + 0.3, p.z1 - 0.3)), f = V(x, B, z);
       this.poolPipe(f, t, rad, rng.pick(['rust', 'pipe', 'rust'])); posts.push([x, z, f, t]);
     }
-    for (let i = 0; i < 8; i++) { const [m, n] = rng.shuffle(posts.slice()), a = m[2].clone().lerp(m[3], rng.range(0.25, 0.95)), c = n[2].clone().lerp(n[3], rng.range(0.25, 0.95)); b.tube('rust', a, rng.chance(0.4) ? a.clone().lerp(c, rng.range(0.3, 0.7)) : c, rng.range(0.03, 0.06), { seg: 6 }); }
+    for (let i = 0; i < 2; i++) { const [m, n] = rng.shuffle(posts.slice()), a = m[2].clone().lerp(m[3], rng.range(0.25, 0.95)), c = n[2].clone().lerp(n[3], rng.range(0.25, 0.95)); b.tube('rust', a, rng.chance(0.4) ? a.clone().lerp(c, rng.range(0.3, 0.7)) : c, rng.range(0.03, 0.06), { seg: 6 }); }
     // drowned pipework running every which way, with elbows, stubs and breaks
     const onWall = (y) => { const k = rng.int(0, 3), u = rng.range(0.8, (k < 2 ? PD : PW) - 0.8); return k === 0 ? V(p.x0, y, p.z0 + u) : k === 1 ? V(p.x1, y, p.z0 + u) : k === 2 ? V(p.x0 + u, y, p.z0) : V(p.x0 + u, y, p.z1); };
-    for (let i = 0; i < 11; i++) {
-      const y = -1.9 - i * 1.25 - rng.range(0, 0.8), rad = rng.weighted({ 0.09: 3, 0.16: 3, 0.27: 3, 0.42: 1.6 }) * rng.range(0.85, 1.2), m = rng.pick(['rust', 'pipe', 'rust', 'pipeOld']), n = rng.int(1, 3); let q = onWall(y);
+    for (let i = 0; i < 5; i++) {
+      const y = -2.4 - i * 4.4 - rng.range(0, 0.8), rad = rng.weighted({ 0.09: 3, 0.16: 3, 0.27: 3, 0.42: 1.6 }) * rng.range(0.85, 1.2), m = rng.pick(['rust', 'pipe', 'rust', 'pipeOld']), n = rng.int(1, 3); let q = onWall(y);
       for (let k = 0; k < n; k++) {
         const last = k === n - 1; let e; if (last && rng.chance(0.65)) e = onWall(clamp(q.y + rng.range(-2.6, 1.2), B + 0.6, -1.7)); else { const [x, z] = any(); e = V(x, clamp(q.y + rng.range(-2.4, 1.4), B + 0.6, -1.7), z); }
         if (q.distanceTo(e) < 1.2) continue; this.poolPipe(q, e, rad, m); if (!last) b.geom(m, new THREE.SphereGeometry(rad * 1.12, 14, 10), new THREE.Matrix4().makeTranslation(e.x, e.y, e.z), 1); q = e;
       }
     }
-    for (let i = 0; i < 5; i++) { const x = p.x0 + 0.25 + i * rng.range(0.18, 0.4); b.tube('pipe', V(x, rng.range(B, -4), p.z0 + 0.2), V(x + rng.range(-0.25, 0.25), 0.02, p.z0 + 0.2), rng.range(0.035, 0.075), { seg: 8 }); }
+    for (let i = 0; i < 2; i++) { const x = p.x0 + 0.25 + i * rng.range(0.18, 0.4); b.tube('pipe', V(x, rng.range(B, -4), p.z0 + 0.2), V(x + rng.range(-0.25, 0.25), 0.02, p.z0 + 0.2), rng.range(0.035, 0.075), { seg: 8 }); }
     // ladder out, and lamps that still burn below
     const lx = p.side < 2 ? (p.x0 + p.x1) / 2 : p.flip ? p.x0 + 1.2 : p.x1 - 1.2;
     this.ladder(lx, p.z1 - 0.12, -3, 1, V(0, 0, 1), zone.key, true);
-    this.deepLamps = [V(p.x0 + 0.3, -6.5, p.z0 + PD * rng.range(0.3, 0.7)), V(p.x1 - 0.3, -12, p.z0 + PD * rng.range(0.3, 0.7))];
+    this.deepLamps = [V(p.x0 + 0.3, -6.5, p.z0 + PD * rng.range(0.3, 0.7)), V(p.x1 - 0.3, -13, p.z0 + PD * rng.range(0.3, 0.7)), V(p.x0 + 0.3, -20.5, p.z0 + PD * rng.range(0.3, 0.7))];
     for (const l of this.deepLamps) b.box('lampDeep', l.x - 0.12, l.y - 0.09, l.z - 0.16, l.x + 0.12, l.y + 0.09, l.z + 0.16);
     // balcony
     const q = (a, c, y) => { const [x, z] = wallPoint(r, p.side, a, c, p.flip); return V(x, y, z); };
@@ -864,7 +865,7 @@ export class World {
       let n = Math.min(list.length, Math.round(cells * 0.75) + 1);
       if (a.room.dbl) n = a.level ? (a.room.kind === 'pool' ? 1 : 5) : 6;
       for (let i = 0; i < n; i++) this['p_' + list[i % list.length]](a);
-      this.debris(a, a.room.dbl ? 26 : 6 + cells * 2);
+      this.debris(a, a.room.dbl ? 13 : 3 + cells);
     }
   }
   p_pump(a) {
@@ -927,11 +928,11 @@ export class World {
     const { rng, b } = this, f = this.frame(p), hide = a.room.id !== this.L.spawn && rng.chance(0.38) ? rng.int(0, n - 1) : -1, H1 = 1.92, W = w - 0.02, skin = this.b.clean.has(a.zone.key) ? mats.dDoor2 : mats.dPaint;
     for (let i = 0; i < n; i++) {
       const x0 = -n * w / 2 + i * w, x1 = x0 + W, m = 'paint';
-      f.box(m, x0, 0.05, -0.25, x0 + 0.02, H1, 0.24); f.box(m, x1 - 0.02, 0.05, -0.25, x1, H1, 0.24); f.box(m, x0, H1 - 0.02, -0.25, x1, H1, 0.24); f.box(m, x0 + 0.02, 0.05, -0.25, x1 - 0.02, H1, -0.23); f.box(m, x0 + 0.02, 0.05, -0.23, x1 - 0.02, 0.07, 0.22);
+      f.box(m, x0, 0.05, -0.25, x0 + 0.02, H1, 0.24); f.box(m, x1 - 0.02, 0.05, -0.25, x1, H1, 0.24); f.box(m, x0 + 0.02, H1 - 0.02, -0.25, x1 - 0.02, H1, 0.24); f.box(m, x0 + 0.02, 0.05, -0.25, x1 - 0.02, H1 - 0.02, -0.23); f.box(m, x0 + 0.02, 0.05, -0.23, x1 - 0.02, 0.07, 0.22);
       if (i !== hide) f.box(m, x0 + 0.02, 1.36, -0.23, x1 - 0.02, 1.38, 0.2);
       const parts = [], add = (cw, ch, x, y, z = 0, d = 0.02) => parts.push(boxUV(cw, ch, d).translate(x + W / 2, y, z)); // louvred door, hung on its left edge
-      add(W, 1.28, 0, 0.7); add(W, 0.17, 0, 1.82); add(0.09, 0.4, -W / 2 + 0.045, 1.54); add(0.09, 0.4, W / 2 - 0.045, 1.54); for (let k = 0; k < 4; k++) add(W, 0.035, 0, 1.39 + k * 0.1); add(0.03, 0.15, W / 2 - 0.07, 1.02, 0.02, 0.03);
-      const door = new THREE.Mesh(mergeGeometries(parts), skin); door.castShadow = door.receiveShadow = true; const cover = new THREE.Group(); cover.add(door); cover.position.copy(f.pt(x0, 0, 0.24)); cover.rotation.y = f.yaw; this.group.add(cover);
+      add(W, 1.28, 0, 0.7); add(W, 0.17, 0, 1.82); add(0.09, 0.395, -W / 2 + 0.045, 1.5375); add(0.09, 0.395, W / 2 - 0.045, 1.5375); for (let k = 0; k < 4; k++) add(W - 0.18, 0.035, 0, 1.39 + k * 0.1, -0.002, 0.014); add(0.03, 0.15, W / 2 - 0.07, 1.02, 0.024, 0.028);
+      const door = new THREE.Mesh(mergeGeometries(parts), skin); door.castShadow = door.receiveShadow = true; const cover = new THREE.Group(); cover.add(door); cover.position.copy(f.pt(x0, 0, 0.252)); cover.rotation.y = f.yaw; this.group.add(cover);
       const c = f.col(x0, 0, -0.26, x1, H1, 0.25, 'duct'), L = { door: cover, yaw: f.yaw, c, area: a, open: false, ang: 0, p: f.pt((x0 + x1) / 2, 1.05, 0.27), shelf: f.pt((x0 + x1) / 2, 1.39, 0.02), low: f.pt((x0 + x1) / 2, 0.08, 0.02), front: f.dir(0, 0, 1) }; c.locker = L; this.lockers.push(L);
       if (i === hide) { L.spot = c.spot = this.addSpot({ type: 'locker', area: a, pos: f.pt((x0 + x1) / 2, 1.42, 0.0), face: f.dir(0, 0, 1), cover, r: 0.4, scale: 0.62 }); } else if (rng.chance(0.14)) { L.open = true; L.ang = 1; cover.rotation.y = f.yaw - 1.9; }
     }
@@ -1037,7 +1038,7 @@ export class World {
     const { rng, b } = this, r = a.room; a.slips = a.slips || [];
     for (let i = 0; i < n; i++) {
       const s = this.freeSpot(a, 0.1, { mark: false, tries: 6, allowReserved: true }); if (!s) continue;
-      const k = rng.int(0, 5), yw = rng.range(0, 6.28);
+      const k = rng.pick([0, 0, 3, 3, 4, 4, 5, 5]), yw = rng.range(0, 6.28);
       if (k < 3) a.slips.push({ x: s.x, z: s.z, r: 0.24, stone: true });
       if (k < 3) for (let j = 0; j < rng.int(2, 6); j++) { const q = rng.range(0.02, 0.09); b.boxAt('concrete', s.x + rng.range(-0.3, 0.3), a.y + q * 0.3, s.z + rng.range(-0.3, 0.3), q * 1.5, q, q * 1.2, rng.range(0, 3), rng.range(-0.4, 0.4)); } else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if (this.solidAt(a, s.x + d.x, s.z + d.z)) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
       else b.boxAt('rust', s.x, a.y + 0.01, s.z, rng.range(0.1, 0.4), 0.012, rng.range(0.1, 0.3), yw, rng.range(-0.05, 0.05));

@@ -92,6 +92,12 @@ const DEFS = {
     const k = lerp(0.35, 1, g);
     return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: miss ? 0.15 + f * 0.2 : g * 0.75, o: miss ? 0.95 : lerp(0.35, 0.85, grime), m: 0 };
   } },
+  lino: { n: 1.2, f(x, y) { // worn green chequer of soft tiles
+    const T = 64, u = x % T, v = y % T, i = (x / T) | 0, j = (y / T) | 0, e = Math.min(u, T - 1 - u, v, T - 1 - v), id = at(N.fine, i * 53 + 7, j * 61 + 3), f = at(N.fine, x, y);
+    const dirt = smooth(0.42, 0.8, at(N.a, x, y) * 0.65 + at(N.streak, y, x) * 0.35), fleck = at(N.fine, x * 3, y * 3) > 0.72 ? 1 : 0, gone = id > 0.93 ? 1 : 0;
+    let c = (i + j) & 1 ? [58, 84, 62] : [96, 112, 84]; c = mix3(c, [c[0] * 0.75, c[1] * 0.8, c[2] * 0.72], id); if (fleck) c = mix3(c, [128, 136, 108], 0.35); c = mix3(c, [46, 38, 26], dirt * 0.75); if (gone) c = [54 + f * 16, 47 + f * 14, 38 + f * 10];
+    const k = e < 1 ? 0.45 : 1; return { r: c[0] * k, g: c[1] * k, b: c[2] * k, h: gone ? 0.2 : e < 1 ? 0.4 : 0.7 + f * 0.04, o: gone ? 0.95 : lerp(0.5, 0.92, dirt), m: 0 };
+  } },
   plate: { n: 3.0, f(x, y) {
     const r = rustCol(x, y), P = 32, i = (x / P) | 0, j = (y / P) | 0;
     let u = (x % P) - 16, v = (y % P) - 16;
@@ -217,7 +223,12 @@ export function patch(mat, opts = {}) {
         #ifdef USE_INSTANCING
           vWP2 = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vWN2 = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
         #else
-          vWP2 = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN2 = normalize(mat3(modelMatrix) * objectNormal);
+          
+          #ifdef USE_INSTANCING
+            vWP2 = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vWN2 = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+          #else
+            vWP2 = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN2 = normalize(mat3(modelMatrix) * objectNormal);
+          #endif
         #endif
         ${opts.near ? 'gl_Position.z = (gl_Position.z + gl_Position.w) * 0.12 - gl_Position.w;' : ''}`);
     sh.fragmentShader = sh.fragmentShader
@@ -313,7 +324,7 @@ export function buildMaterials(aniso) {
       map: t.map, normalMap: t.normalMap, roughnessMap: t.orm, metalnessMap: t.orm, roughness: 1, metalness: 1, ...p,
     }), opts);
   };
-  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'tile', 'plate', 'wood', 'pipeOld', 'plasterOld', 'floorOld']) mats[n] = std(n);
+  for (const n of ['rust', 'pipe', 'paint', 'paintRed', 'paintYellow', 'concrete', 'plaster', 'plasterBlue', 'dado', 'brick', 'tile', 'lino', 'plate', 'wood', 'pipeOld', 'plasterOld', 'floorOld']) mats[n] = std(n);
   mats.grate = std('grate', {}, { alphaTest: 0.5, side: THREE.DoubleSide });
   mats.shell = std('rust', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });
   mats.shellOld = std('pipeOld', { dust: 0.3, cut: 1 }, { side: THREE.DoubleSide });
@@ -432,7 +443,7 @@ export function buildMaterials(aniso) {
   mats.stream = new THREE.ShaderMaterial({ uniforms: { ...wet, uF: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `attribute vec4 st; varying vec4 vS; varying float vL; uniform float uT, uPower, fInt; uniform vec3 uDyn, fPos, fDir; ${glow}
       void main() { vS = st; vL = lit(position); vec3 p = position; float k = st.z * st.z * (1.0 - st.w * 0.6); p.x += sin(st.x * 5.0 - uT * 9.0) * 0.022 * k; p.z += cos(st.x * 4.3 - uT * 7.7) * 0.022 * k; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
     fragmentShader: `varying vec4 vS; varying float vL; uniform float uT, uF; float h(float p) { return fract(sin(p * 91.7) * 4375.5); } float n(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
-      void main() { float x = vS.x * 6.0 - uT * 18.0, a = 0.35 + 0.65 * n(x + vS.y * 1.3) * (0.5 + 0.5 * n(x * 3.1 + vS.y * 5.0)); a *= smoothstep(1.0, 0.35, abs(vS.y)) * smoothstep(1.02, 0.7, vS.z * (vS.w > 0.5 ? 1.0 : 0.72)) * mix(0.7, 0.34, vS.w); a *= clamp(uF * 1.2, 0.0, 1.3); if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.62, 0.7, 0.72) * (vL * 1.25 + 0.012), a); }` });
+      void main() { float x = vS.x * 6.0 - uT * 18.0, a = 0.35 + 0.65 * n(x + vS.y * 1.3) * (0.5 + 0.5 * n(x * 3.1 + vS.y * 5.0)); a *= smoothstep(1.0, 0.35, abs(vS.y)) * smoothstep(1.02, 0.7, vS.z * (vS.w > 0.5 ? 1.0 : 0.72)) * mix(0.7, 0.34, vS.w); a *= clamp(uF * 1.2, 0.0, 1.3); if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.3, 0.35, 0.35) * (vL * 1.1 + 0.01), a); }` });
   mats.flame = new THREE.ShaderMaterial({ uniforms: { uT: U.uTime, uK: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: `attribute vec4 fl; varying vec2 vP; varying float vS; uniform float uK; void main() { vec3 c = (modelMatrix * vec4(fl.xyz, 1.0)).xyz; vec3 r = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])); vP = position.xy; vS = fract(fl.w * 7.31) * 40.0; float s = fl.w * (0.35 + 0.65 * uK); vec3 w = c + r * position.x * s * 0.62 + vec3(0.0, position.y * s * 1.5, 0.0); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `varying vec2 vP; varying float vS; uniform float uT, uK; float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }

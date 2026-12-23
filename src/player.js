@@ -100,7 +100,7 @@ export class Player {
       const g = w.groundAt(p.x, p.z, p.y, this.ground ? 0.46 : 0.14);
       if (v.y <= 0 && (p.y <= g.y || (wasGround && this.ground && p.y - g.y < 0.34 && !this.swim))) {
         if (p.y < g.y - 0.01 && this.ground) this.eye -= Math.min(0.25, (g.y - p.y) * 0.8);
-        p.y = g.y; if (!this.ground) this.land(this.fallTop - g.y); v.y = 0; this.ground = true; this.floorCol = g.c; this.surface = g.c?.mat === 'wood' ? 'wood' : ['metal', 'pipe', 'duct', 'tank'].includes(g.c?.mat) ? 'metal' : 'concrete';
+        p.y = g.y; if (!this.ground) this.land(this.fallTop - g.y); v.y = 0; this.ground = true; this.floorCol = g.c; this.surface = g.c?.mat === 'wood' ? 'wood' : g.c?.mat === 'lino' ? 'lino' : ['metal', 'pipe', 'duct', 'tank'].includes(g.c?.mat) ? 'metal' : 'concrete';
       } else { if (this.ground) this.fallTop = p.y; this.ground = false; this.fallTop = Math.max(this.fallTop, p.y); }
       const c = w.ceilingAt(p.x, p.z, p.y + 0.9); if (p.y + tall > c && v.y > 0) { v.y = 0; p.y = Math.min(p.y, c - tall); }
     }
@@ -158,10 +158,10 @@ class Arm {
 class Body {
   constructor(pl) {
     this.p = pl; const g = (this.g = new THREE.Group()); this.arms = new THREE.Group();
-    const torso = new THREE.LatheGeometry([[0.0, 0], [0.165, 0.0], [0.17, 0.1], [0.165, 0.2], [0.185, 0.36], [0.195, 0.46], [0.15, 0.55], [0.065, 0.585], [0.055, 0.6]].map(([x, y]) => new THREE.Vector2(x, y)), 26);
+    const torso = new THREE.LatheGeometry([[0.0, 0], [0.165, 0.0], [0.17, 0.1], [0.165, 0.2], [0.185, 0.36], [0.195, 0.46], [0.15, 0.53], [0.09, 0.55], [0, 0.555]].map(([x, y]) => new THREE.Vector2(x, y)), 26);
     torso.scale(1.08, 1, 0.68); { const p = torso.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)); p.setZ(i, p.getZ(i) + 0.008 * Math.sin(y * 34 + a * 3)); } torso.computeVertexNormals(); rep(torso, 4, 3); }
     this.torso = mesh(torso, mats.shirt); g.add(this.torso);
-    const col = mesh(new THREE.TorusGeometry(0.066, 0.014, 8, 20), mats.shirt); col.rotation.x = Math.PI / 2; col.position.y = 0.585; this.torso.add(col);
+    
     this.buttons = new THREE.Group(); this.torso.add(this.buttons); for (let i = 0; i < 5; i++) { const b = mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.005, 8), mats.black); b.rotation.x = Math.PI / 2; b.position.set(0, 0.1 + i * 0.1, -0.122 - (i > 2 ? 0.012 : 0)); this.buttons.add(b); }
     const belt = mesh(new THREE.CylinderGeometry(0.172, 0.172, 0.045, 24, 1, true), mats.black); belt.scale.set(1.07, 1, 0.72); this.torso.add(belt); const bk = mesh(new THREE.BoxGeometry(0.05, 0.036, 0.012), mats.steel); bk.position.z = -0.125; this.torso.add(bk);
     this.hips = mesh(rep(new THREE.SphereGeometry(0.17, 16, 10), 3, 2), mats.jeans); this.hips.scale.set(1.04, 0.72, 0.74); g.add(this.hips);

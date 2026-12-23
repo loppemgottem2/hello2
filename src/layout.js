@@ -12,7 +12,7 @@ export const STEPS = 18;
 export const RISE = H / STEPS;
 export const TREAD = 0.3;
 export const WATER_Y = -0.02;    // the shaft is full to the brim
-export const POOL_BOTTOM = -17;
+export const POOL_BOTTOM = -26;
 
 const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // side 0:x0 1:x1 2:z0 3:z1
 
@@ -180,7 +180,7 @@ function attempt(rng) {
   const stairs = [];
   const mkStairs = (room, fn) => {
     const st = { room, steps: [] };
-    let bad = 0; const worn = rng.chance(0.45); // most flights are still whole
+    let bad = 0; const worn = rng.chance(0.3); // most flights are still whole
     for (let i = 0; i < STEPS; i++) {
       const weak = worn && i > 2 && i < STEPS - 1 && bad < 2 && rng.chance(0.3);
       const gone = worn && !weak && i > 3 && i < STEPS - 2 && bad < 1 && rng.chance(0.1);

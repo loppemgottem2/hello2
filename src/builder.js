@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mats } from './textures.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, floorOld: 2.4 };
+const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, lino: 2.4, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, floorOld: 2.4 };
 // What a room that never rusted is made of instead.
 export const CLEAN = { rust: 'pipeOld', pipe: 'pipeOld', plaster: 'plasterOld', plasterBlue: 'plasterOld', brick: 'plasterOld', plate: 'floorOld', concrete: 'concrete', shell: 'shellOld' };
 
