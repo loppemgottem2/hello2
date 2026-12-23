@@ -62,3 +62,6 @@ h2{font-size:clamp(36px,6vw,64px);line-height:1;margin:0;color:#c9662c}h3{margin
 @media (max-width:760px) and (orientation:portrait){.touch #top{top:52px;left:auto;right:12px;transform:none}.touch #life{transform:scale(.46)}.touch #right{transform:scale(.62);width:336px}.touch #inv{bottom:232px;max-width:92vw}.touch #torch{top:44px}.touch #right #log{font-size:21px}.touch #top{top:66px;left:18px;right:auto;transform:none}}
 @media (max-width:385px) and (orientation:portrait){.touch #life{transform:scale(.37)}.touch #top{font-size:12px;left:14px;gap:5px}}
 @media (max-width:780px) and (orientation:landscape){.touch #top{top:80px;left:18px;transform:none}.touch #inv{left:44%;max-width:42vw}}
+.touch #recs.keys{display:grid}
+@media (orientation:landscape){.touch #info{position:absolute;right:250px;top:52px;max-height:calc((100vh - 70px)/.8);overflow:auto;background:rgba(14,11,9,.96)}}
+.touch:has(#info:not([hidden])) #inv{visibility:hidden}
