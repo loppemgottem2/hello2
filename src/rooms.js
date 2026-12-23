@@ -28,7 +28,7 @@ export function themes(w) {
 
 // A skin of liquid with a ragged edge, as real geometry so it can hug a corner or run through a door.
 function skin(w, zone, mat, pts, y) { const s = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], -p[1]))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, mats[mat]); m.position.y = y; m.renderOrder = 2; m.receiveShadow = true; m.zone = zone; w.group.add(m); return m; }
-const ragged = (rng, fn, n = 46, j = 0.16) => { const p1 = rng.range(0, 6), p2 = rng.range(0, 6); return Array.from({ length: n }, (_, i) => fn(i / n, 1 + j * (Math.sin((i / n) * 19 + p1) * 0.5 + Math.sin((i / n) * 44 + p2) * 0.3))); };
+const ragged = (rng, fn, n = 90, j = 0.17) => { const p1 = rng.range(0, 6), p2 = rng.range(0, 6); const am = [2, 3, 5, 7, 11, 17].map((f) => [f, rng.range(0.3, 1.2) / Math.sqrt(f), rng.range(0, 6.28)]); return Array.from({ length: n }, (_, i) => fn(i / n, 1 + j * (am.reduce((s, [f, a, o]) => s + a * Math.sin((i / n) * 6.283 * f + o), 0) + Math.sin(p1 + p2) * 0.2))); };
 
 export function dress(w, g, rng, K) {
   const { haz, pick, at, n, times, plain, away, zone, mesh } = K, { b, L } = w, Z = [...w.zones.values()], areaOf = (z) => w.areas.find((a) => a.zone === z), ok = away.filter((a) => !['drowned', 'frozen', 'burnt', 'secret', 'stream', 'falls'].includes(a.zone.is));
