@@ -8,6 +8,7 @@ on:
 jobs:
   try:
     runs-on: ubuntu-latest
+    timeout-minutes: 25 # the emulator can die mid-load and leave adb waiting for hours
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
