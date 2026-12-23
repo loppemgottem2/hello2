@@ -22,7 +22,7 @@ export class World {
     this.cols = []; this.grid = new Map();
     this.zones = new Map(); this.areas = [];
     this.interactables = []; this.hazards = []; this.spots = []; this.critters = [];
-    this.weak = []; this.emitters = []; this.sounds = []; this.flickers = []; this.surfaces = []; this.anims = []; this.leaks = []; this.valves = []; this.gauges = []; this.barrels = []; this.voltage = []; this.lockers = []; this.caves = []; this.pipeRuns = []; this.webAt = [];
+    this.weak = []; this.emitters = []; this.sounds = []; this.flickers = []; this.surfaces = []; this.anims = []; this.leaks = []; this.valves = []; this.gauges = []; this.barrels = []; this.voltage = []; this.lockers = []; this.caves = []; this.pipeRuns = []; this.webAt = []; this.runs = [];
     this.group = new THREE.Group(); scene.add(this.group); this.pebbles = new Pebbles(this); this.chains = new Chains(this);
     U.uPool.value.set(L.pool.x0, L.pool.z0, L.pool.x1, L.pool.z1);
 
@@ -249,7 +249,7 @@ export class World {
     return n >= total * 0.97;
   }
   // Find room for a w x d footprint. Local +z is the front; `wall` puts the back to a wall.
-  place(a, w, d, { wall = false, tries = 30, solid = true, tall = false } = {}) {
+  place(a, w, d, { wall = false, tries = 30, solid = true, tall = false, h = 2 } = {}) {
     const { rng } = this, r = a.room;
     for (let t = 0; t < tries; t++) {
       let x, z, rot;
@@ -268,12 +268,26 @@ export class World {
       if (x0 < r.x0 + WT || x1 > r.x1 - WT || z0 < r.z0 + WT || z1 > r.z1 - WT) continue;
       const cells = this.rectCells(a, x0, z0, x1, z1);
       if (cells.some((i) => a.occ[i] !== 0)) continue;
+      if (!this.clearBox(x0, a.y + 0.1, z0, x1, a.y + h, z1, 0.08)) continue;
       const old = cells.map((i) => a.occ[i]);
       cells.forEach((i) => (a.occ[i] = solid ? 1 : 2));
       if (solid && !this.connected(a)) { cells.forEach((i, k) => (a.occ[i] = old[k])); continue; }
-      return { x, z, rot, x0, x1, z0, z1, y: a.y, area: a };
+      return { x, z, rot, x0, x1, z0, z1, y: a.y, area: a, wall };
     }
     return null;
+  }
+  // Is this box clear of every pipe, duct and machine already built? (Small pipe bundles have no collider, so they are kept in `runs`.)
+  clearBox(x0, y0, z0, x1, y1, z1, m = 0.03) {
+    const hit = (c) => c.x0 < x1 + m && c.x1 > x0 - m && c.y0 < y1 + m && c.y1 > y0 + m && c.z0 < z1 + m && c.z1 > z0 - m;
+    for (const c of this.near((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 0.3)) if (!c.wall && c.mat !== 'concrete' && hit(c)) return false;
+    return !this.runs.some(hit);
+  }
+  // Height of the ceiling above a spot, from the floor of its area. The main hall is open to the roof in the middle.
+  topAt(a, x, z) { const r = a.room, open = r.kind === 'pool' ? !a.level : r.kind === 'atrium' && !a.level && dist2(x, z, this.L.atrium.cx, this.L.atrium.cz) < this.L.atrium.R + 0.4; return open ? TOP : a.level ? TOP - a.y : CEIL; }
+  // A pipe that goes up to the ceiling where the way is clear, and is a capped stump where it is not.
+  riser(a, mat, p, y0, r) {
+    const top = this.topAt(a, p.x, p.z), ok = top < 5 && this.clearBox(p.x - r, a.y + y0 + 0.05, p.z - r, p.x + r, a.y + top - 0.02, p.z + r), y1 = ok ? top : y0 + 0.35; this.runs.push({ x0: p.x - r, x1: p.x + r, y0: a.y + y0, y1: a.y + y1, z0: p.z - r, z1: p.z + r });
+    this.b.tube(mat, V(p.x, a.y + y0, p.z), V(p.x, a.y + y1, p.z), r); if (ok) this.b.torus('rust', V(p.x, a.y + y1 - 0.02, p.z), UP, r + 0.02, 0.025, 14); else this.flange(V(p.x, a.y + y1 - 0.03, p.z), UP, r);
   }
   freeSpot(a, r = 0.4, { mark = true, tries = 40, allowReserved = false, door = 0 } = {}) {
     const { rng } = this, rm = a.room;
@@ -504,7 +518,7 @@ export class World {
     this.post(vx, 0, vz, 1.3, 3.8, 'metal'); this.post(vx, 3.8, vz, 0.42, TOP, 'metal');
     this.sounds.push({ type: 'pump', pos: V(vx, 1.5, vz), rate: 0.55, vol: 0.5 });
     // roof trusses
-    for (let i = 1; i < 5; i++) { b.box('rust', r.x0, TOP - 0.45, r.z0 + i * C - 0.08, r.x1, TOP - 0.38, r.z0 + i * C + 0.08); b.box('rust', r.x0, TOP - 0.07, r.z0 + i * C - 0.08, r.x1, TOP, r.z0 + i * C + 0.08); for (let k = 0; k < 20; k++) b.tube('rust', V(r.x0 + k, k & 1 ? TOP - 0.42 : TOP - 0.03, r.z0 + i * C), V(r.x0 + k + 1, k & 1 ? TOP - 0.03 : TOP - 0.42, r.z0 + i * C), 0.02, { seg: 4 }); }
+    for (let i = 1; i < 5; i++) { this.runs.push({ x0: r.x0, x1: r.x1, y0: TOP - 0.45, y1: TOP, z0: r.z0 + i * C - 0.08, z1: r.z0 + i * C + 0.08 }); b.box('rust', r.x0, TOP - 0.45, r.z0 + i * C - 0.08, r.x1, TOP - 0.38, r.z0 + i * C + 0.08); b.box('rust', r.x0, TOP - 0.07, r.z0 + i * C - 0.08, r.x1, TOP, r.z0 + i * C + 0.08); for (let k = 0; k < 20; k++) b.tube('rust', V(r.x0 + k, k & 1 ? TOP - 0.42 : TOP - 0.03, r.z0 + i * C), V(r.x0 + k + 1, k & 1 ? TOP - 0.03 : TOP - 0.42, r.z0 + i * C), 0.02, { seg: 4 }); }
   }
   blockOcc(room, level, x, z, r, v = 1) {
     const a = this.areas.find((q) => q.room.id === room && q.level === level);
@@ -707,7 +721,7 @@ export class World {
           const rad = rng.range(0.32, 0.46), y = Math.min(rng.range(2.95, 3.4), top - area.y - rad - 0.15);
           this.bigPipe(area, wp(0, rad + 0.28, y), wp(len, rad + 0.28, y), rad, out, !spawnRoom && rng.chance(0.26), rng.pick(['pipe', 'rust', 'rust', 'paintRed', 'pipeOld']));
           if (!spawnRoom && len > 3 && top - area.y - y - rad > 0.4 && rng.chance(0.3)) { const c = this.cols.at(-1); if (c.pipe && !c.spot) { const q = rng.range(0.7, len - 0.7); c.spot = this.addSpot({ type: 'nook', area, pos: wp(q, rad + 0.2, y + rad + 0.17), face: out.clone().multiplyScalar(0.75).add(V(0, -0.66, 0)).normalize(), r: 0.55, scale: 0.8, high: true }); } }
-          for (let a = 0.8; a < len; a += 2.8) b.tube('rust', wp(a, 0.1, y + rad + 0.1), wp(a, rad * 2 + 0.4, y + rad + 0.1), 0.03, { seg: 4 });
+          for (let a = 0.8; a < len; a += 2.8) { const A = wp(a, 0.1, y + rad + 0.1), Z = wp(a, rad * 2 + 0.4, y + rad + 0.1); b.tube('rust', A, Z, 0.03, { seg: 4 }); this.runs.push({ x0: Math.min(A.x, Z.x) - 0.03, x1: Math.max(A.x, Z.x) + 0.03, y0: A.y - 0.03, y1: A.y + 0.03, z0: Math.min(A.z, Z.z) - 0.03, z1: Math.max(A.z, Z.z) + 0.03 }); }
           big++; area.tallBlock.add(s);
         } else if (rng.chance(0.4) && !corridor && len > 3) { // square ventilation duct
           const y = 3.1, w = 0.6, A = wp(0, 0.2, y), Z = wp(len, 0.2 + w, y + 0.5);
@@ -720,6 +734,7 @@ export class World {
         // bundle of small pipes, some dropping to the floor
         if (rng.chance(0.75)) {
           const cnt = rng.int(2, 5), y0 = rng.range(2.5, 2.7), m = rng.pick(['pipe', 'rust', 'paintRed']);
+          { const A = wp(0, 0.14, y0 - 0.05), Z = wp(len, 0.26, y0 + cnt * 0.12 - 0.07); this.runs.push({ x0: Math.min(A.x, Z.x), x1: Math.max(A.x, Z.x), y0: A.y, y1: Z.y, z0: Math.min(A.z, Z.z), z1: Math.max(A.z, Z.z) }); }
           for (let i = 0; i < cnt; i++) b.tube(i === 1 ? m : 'rust', wp(0, 0.2, y0 + i * 0.12), wp(len, 0.2, y0 + i * 0.12), rng.range(0.025, 0.05), { seg: 8 });
           for (let i = 0; i < 2; i++) {
             const a = rng.range(0.4, len - 0.4); if (dA.some((d) => Math.abs(d - a) < 1.1)) continue;
@@ -739,25 +754,28 @@ export class World {
           }
         }
         // vent boxes with a grille
-        if (vents < 2 && !spawnRoom && rng.chance(0.17)) {
-          const hi = rng.chance(0.5) && !area.tallBlock.has(s), a = rng.range(1, len - 1);
-          if (!dA.some((d) => Math.abs(d - a) < 1.6)) { const q = this.vent(area, s, a, hi ? 2.75 : 0.12, out, wp); if (q) { vents++; area.wallUsed.push([s, a, 0.55]); } }
-        }
+        if (vents < 2 && !spawnRoom && rng.chance(0.135)) vents++;
       }
       // pipe across the room
       if (!corridor && rng.chance(0.5) && r.kind !== 'atrium' && r.kind !== 'pool') {
         const alongX = rng.chance(0.5), rad = rng.range(0.2, 0.36), y = top - rad - 0.28;
         if (alongX) { const z = rng.range(r.z0 + 1.6, r.z1 - 1.6); this.bigPipe(area, V(r.x0, y, z), V(r.x1, y, z), rad, V(0, 0, rng.sign()), !spawnRoom && rad > 0.29 && rng.chance(0.22), rng.pick(['rust', 'pipe'])); } else { const x = rng.range(r.x0 + 1.6, r.x1 - 1.6); this.bigPipe(area, V(x, y, r.z0), V(x, y, r.z1), rad, V(rng.sign(), 0, 0), !spawnRoom && rad > 0.29 && rng.chance(0.22), rng.pick(['rust', 'pipe'])); }
       }
+      // the vent boxes, once every pipe of this room is up
+      for (let k = 0; k < vents; k++) { const hi = rng.chance(0.5); for (let t = 0; t < 24; t++) {
+        const s = rng.int(0, 3), len = wallLen(r, s), a = rng.range(1, len - 1), n = sideNormal(s), wp = (u, c, y) => { const q = wallPoint(r, s, u, c); return V(q[0], area.y + y, q[1]); }; if (r.kind === 'pool' && s === L.pool.side) continue;
+        if (area.doors.some((d) => this.sideOf(r, d) === s && Math.abs((s < 2 ? d.pz - r.z0 : d.px - r.x0) - a) < 1.6) || area.wallUsed.some(([q, u, c]) => q === s && Math.abs(u - a) < c + 0.5)) continue;
+        if (this.vent(area, s, a, hi && t < 14 ? 2.75 : 0, V(n[0], 0, n[1]), wp)) { area.wallUsed.push([s, a, 0.55]); break; }
+      } }
       // ceiling beams
-      if (!r.dbl) for (let i = 1; i < r.w; i++) b.box('rust', r.x0 + i * C - 0.07, top - 0.2, r.z0, r.x0 + i * C + 0.07, top, r.z1, 'T');
+      if (!r.dbl) for (let i = 1; i < r.w; i++) { const x = r.x0 + i * C; b.box('rust', x - 0.07, top - 0.2, r.z0, x + 0.07, top, r.z1, 'T'); this.runs.push({ x0: x - 0.07, x1: x + 0.07, y0: top - 0.2, y1: top, z0: r.z0, z1: r.z1 }); }
     }
     // caved-in floors and ceiling recesses decided earlier
     for (const h of this.caves) this.cavern(h);
     for (const h of this.ceilHoles.values()) {
       const top = h.area.level ? TOP : CEIL;
       b.zone = h.area.zone.key;
-      for (const s of [-1, 1]) if (rng.chance(0.8)) b.tube('rust', V(h.x + s * 0.24, top - 0.14, h.z - 1.6), V(h.x + s * 0.24, top - 0.14, h.z + 1.6), 0.075, { seg: 10 });
+      for (const s of [-1, 1]) if (rng.chance(0.8)) { const x = h.x + s * 0.24, r = h.area.room, z0 = Math.max(h.z - 1.6, r.z0), z1 = Math.min(h.z + 1.6, r.z1); b.tube('rust', V(x, top - 0.14, z0), V(x, top - 0.14, z1), 0.075, { seg: 10 }); this.runs.push({ x0: x - 0.075, x1: x + 0.075, y0: top - 0.22, y1: top - 0.06, z0, z1 }); }
       this.addSpot({ type: 'ceiling', area: h.area, pos: V(h.x, top + 0.38, h.z), face: V(0, -1, 0), r: 0.6 });
     }
     this.poolSpot();
@@ -773,7 +791,7 @@ export class World {
   sideOf(r, d) { return d.axis === 'x' ? (Math.abs(d.px - r.x1) < 0.01 ? 1 : 0) : Math.abs(d.pz - r.z1) < 0.01 ? 3 : 2; }
   vent(area, s, a, y, out, wp) {
     const { b, rng } = this, w = 0.9, h = 0.72, d = 0.72;
-    const A = wp(a - w / 2, WT, y), Z = wp(a + w / 2, WT + d, y + h), [x0, z0, x1, z1] = minmax(A, Z);
+    const A = wp(a - w / 2, WT, y), Z = wp(a + w / 2, WT + d, y + h), [x0, z0, x1, z1] = minmax(A, Z); if (!this.clearBox(x0, y > 2 ? A.y - 0.45 : A.y + 0.12, z0, x1, Z.y, z1, 0.1)) return null;
     if (y < 2) {
       const cells = this.rectCells(area, x0, z0, x1, z1);
       if (cells.some((i) => area.occ[i])) return null;
@@ -791,7 +809,9 @@ export class World {
     const uv = cover.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 1.4, uv.getX(k) * 0.9); }
     cover.position.copy(wp(a, WT + d + 0.005, y + h / 2)); cover.lookAt(cover.position.clone().add(out)); cover.castShadow = true;
     this.group.add(cover);
-    if (y > 2) b.tube('rust', wp(a, 0.5, y + h), wp(a, 0.5, y + 1.2), 0.03, { seg: 4 });
+    if (y > 2) { // held up by two brackets on the wall, and by rods where the ceiling is near
+      const top = this.topAt(area, (x0 + x1) / 2, (z0 + z1) / 2); for (const e of [-0.33, 0.33]) { b.tube('rust', wp(a + e, WT, y - 0.02), wp(a + e, WT + d - 0.04, y - 0.02), 0.022, { seg: 6 }); b.tube('rust', wp(a + e, WT, y - 0.42), wp(a + e, WT + d - 0.12, y - 0.02), 0.018, { seg: 6 }); if (top < 5) b.tube('rust', wp(a + e, WT + d - 0.08, y + h - 0.01), wp(a + e, WT + d - 0.08, top), 0.014, { seg: 5 }); }
+    }
     const c = this.col(x0, A.y, z0, x1, Z.y, z1, kind === 'wood' ? 'wood' : 'duct', { noFloor: y > 2 }); if (y < 2) (this.boxes ??= []).push({ cover, h, area, n: out.clone(), f: wp(a, WT + d + 0.22, 0) });
     c.spot = this.addSpot({ type: 'vent', area, pos: wp(a, WT + d * 0.5, y + h * 0.42), face: out.clone(), cover, r: 0.55, high: y > 2 });
     return c.spot;
@@ -879,7 +899,7 @@ export class World {
     }
   }
   p_pump(a) {
-    const p = this.place(a, 2.4, 1.2, { wall: this.rng.chance(0.4) }); if (!p) return;
+    const p = this.place(a, 2.4, 1.2, { wall: this.rng.chance(0.4), h: 2.3 }); if (!p) return;
     const f = this.frame(p), { rng, b } = this;
     f.box('concrete', -1.15, 0, -0.5, 1.15, 0.18, 0.5, 'B');
     f.box('rust', -1.05, 0.18, -0.36, 1.05, 0.28, 0.36, 'B');
@@ -889,10 +909,10 @@ export class World {
     f.tube('pipe', [0.05, 0.66, 0], [0.42, 0.66, 0], 0.07);
     f.tube('rust', [0.42, 0.72, 0], [0.8, 0.72, 0], 0.42, { seg: 22, caps: true }); f.torus('rust', [0.61, 0.72, 0], [1, 0, 0], 0.42, 0.07, 22);
     f.tube('pipe', [0.8, 0.72, 0], [1.12, 0.72, 0], 0.16); this.flange(f.pt(0.98, 0.72, 0), f.dir(1, 0, 0), 0.16);
-    f.tube('pipe', [0.61, 1.1, 0], [0.61, 2.9, 0], 0.13); this.flange(f.pt(0.61, 1.45, 0), UP, 0.13);
-    this.valve(a, f.pt(0.61, 1.9, 0.24), f.dir(0, 0, 1), 0.17); f.tube('rust', [0.61, 1.9, 0], [0.61, 1.9, 0.25], 0.025);
-    f.tube('pipe', [0.61, 2.9, 0], [0.61, 2.9, -0.55], 0.13);
-    f.col(-1.1, 0, -0.45, 1.15, 1.1, 0.45, 'metal'); f.col(0.45, 1.1, -0.15, 0.77, 2.9, 0.15, 'pipe');
+    f.tube('pipe', [0.61, 1.1, 0], [0.61, 2.2, 0], 0.13, { caps: true }); this.flange(f.pt(0.61, 1.35, 0), UP, 0.13);
+    this.valve(a, f.pt(0.61, 1.75, 0.24), f.dir(0, 0, 1), 0.17); f.tube('rust', [0.61, 1.75, 0], [0.61, 1.75, 0.25], 0.025);
+    if (p.wall) { f.tube('pipe', [0.61, 2.1, 0], [0.61, 2.1, -0.665], 0.11); this.flange(f.pt(0.61, 2.1, -0.6), f.dir(0, 0, 1), 0.11); } else this.riser(a, 'pipe', f.pt(0.61, 0, 0), 2.1, 0.13); // into the wall behind, or up to the ceiling
+    f.col(-1.1, 0, -0.45, 1.15, 1.1, 0.45, 'metal'); f.col(0.45, 1.1, -0.15, 0.77, 2.25, 0.15, 'pipe');
     if (rng.chance(0.4)) { // still turning after all this time
       const w = new THREE.Group(), rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 18), mats.dRust); w.add(rim);
       for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.03, 0.02), mats.dRust); s.rotation.z = (i * Math.PI) / 3; w.add(s); }
@@ -902,21 +922,21 @@ export class World {
     }
   }
   p_boiler(a) {
-    const p = this.place(a, 3.3, 1.8, { wall: this.rng.chance(0.5) }); if (!p) return this.p_tank(a);
+    const p = this.place(a, 3.3, 1.8, { wall: this.rng.chance(0.5), h: 2.6 }); if (!p) return this.p_tank(a);
     const f = this.frame(p), { b } = this;
     f.box('concrete', -1.6, 0, -0.75, 1.6, 0.14, 0.75, 'B');
     for (const x of [-1.05, 1.05]) f.box('rust', x - 0.12, 0.14, -0.6, x + 0.12, 0.62, 0.6, 'B');
     f.tube('rust', [-1.45, 1.12, 0], [1.45, 1.12, 0], 0.74, { seg: 28, caps: true });
     for (const x of [-1.4, -0.5, 0.4, 1.35]) f.torus('pipe', [x, 1.12, 0], [1, 0, 0], 0.745, 0.028, 28);
     f.tube('paint', [1.45, 1.12, 0], [1.53, 1.12, 0], 0.5, { seg: 22, caps: true }); f.box('rust', 1.5, 0.95, -0.2, 1.57, 1.3, 0.2);
-    f.tube('pipe', [-0.7, 1.8, 0], [-0.7, 4.15, 0], 0.17); this.flange(f.pt(-0.7, 2.1, 0), UP, 0.17);
+    this.riser(a, 'pipe', f.pt(-0.7, 0, 0), 1.8, 0.17); this.flange(f.pt(-0.7, 2.1, 0), UP, 0.17);
     f.tube('pipe', [0.6, 1.8, 0], [0.6, 2.5, 0], 0.08); f.torus('paintRed', [0.6, 2.52, 0], [0, 1, 0], 0.15, 0.02, 16);
     b.decal('gauge', f.pt(0.95, 1.55, 0.62), f.dir(0, 0.35, 0.94).normalize(), UP, 0.22, 0.22);
     { const c = f.col(-1.55, 0, -0.75, 1.6, 1.85, 0.75, 'tank'); this.nook(a, c, f, [0.05, 2.02, -0.3], [0, -0.15, 1], 0.9, 0.4); }
     this.sounds.push({ type: 'rumble', pos: f.pt(0, 1, 0), vol: 0.4 });
   }
   p_tank(a) {
-    const p = this.place(a, 1.7, 1.7, {}); if (!p) return;
+    const p = this.place(a, 1.7, 1.7, { h: 3.4 }); if (!p) return;
     const { rng, b } = this, r = rng.range(0.62, 0.78), h = rng.range(2.1, 2.7), f = this.frame(p), holed = a.room.id !== this.L.spawn && rng.chance(0.28);
     const mat = rng.pick(['rust', 'paint', 'paintYellow', 'rust']), c = f.pt(0, 0, 0);
     b.tube('rust', c.clone(), c.clone().setY(c.y + 0.12), r + 0.07, { seg: 24, caps: true });
@@ -930,14 +950,14 @@ export class World {
     } else b.tube(mat, c.clone().setY(c.y + 0.1), c.clone().setY(c.y + h), r, { seg: 24 });
     b.tube(holed ? 'rust' : mat, c.clone().setY(c.y + h), c.clone().setY(c.y + h + 0.28), r, { seg: 24, r1: 0.16 });
     for (const y of [0.35, h * 0.5, h - 0.05]) if (!holed || Math.abs(y - 0.7) > 0) b.torus('pipe', c.clone().setY(c.y + y), UP, r + 0.005, 0.02, 26);
-    b.tube('pipe', c.clone().setY(c.y + h + 0.2), c.clone().setY(a.y + CEIL), 0.11);
+    this.riser(a, 'pipe', c, h + 0.2, 0.11);
     if (rng.chance(0.5)) f.decal(rng.pick(['signTox', 'signRad', 'signVolt']), [0, 1.7, r + 0.015], [0, 0, 1], 0.36, 0.36);
   }
   p_lockers(a) {
     const n = this.rng.int(2, 4), w = 0.5, p = this.place(a, n * w + 0.05, 0.55, { wall: true }); if (!p) return;
     const { rng, b } = this, f = this.frame(p), hide = a.room.id !== this.L.spawn && rng.chance(0.38) ? rng.int(0, n - 1) : -1, H1 = 1.92, W = w - 0.02, skin = this.b.clean.has(a.zone.key) ? mats.dDoor2 : mats.dPaint;
     for (let i = 0; i < n; i++) {
-      const x0 = -n * w / 2 + i * w, x1 = x0 + W, m = 'paint';
+      const x0 = -n * w / 2 + i * w, x1 = x0 + W, m = 'paint'; f.box('rust', x0 + 0.01, 0, -0.24, x1 - 0.01, 0.05, 0.2);
       f.box(m, x0, 0.05, -0.25, x0 + 0.02, H1, 0.24); f.box(m, x1 - 0.02, 0.05, -0.25, x1, H1, 0.24); f.box(m, x0 + 0.02, H1 - 0.02, -0.25, x1 - 0.02, H1, 0.24); f.box(m, x0 + 0.02, 0.05, -0.25, x1 - 0.02, H1 - 0.02, -0.23); f.box(m, x0 + 0.02, 0.05, -0.23, x1 - 0.02, 0.07, 0.22);
       const roomy = i !== hide && rng.chance(0.45); if (i !== hide && !roomy) f.box(m, x0 + 0.02, 1.36, -0.23, x1 - 0.02, 1.38, 0.2);
       const parts = [], add = (cw, ch, x, y, z = 0, d = 0.02) => parts.push(boxUV(cw, ch, d).translate(x + W / 2, y, z)); // louvred door, hung on its left edge
@@ -985,8 +1005,8 @@ export class World {
     if (a.kind === 'waste' && rng.chance(0.5)) kind = rng.pick(['tox', 'rad']); if (kind === 'waste') this.wasted = true;
     let first = null; const flat = !a.zone.flood;
     for (let i = 0; i < n; i++) {
-      const p = this.place(a, 0.7, 0.7, { wall: rng.chance(0.6), tries: 12 }); if (!p) continue; const special = i === 0 || kind === 'tox' || kind === 'rad', k = special ? kind : 'plain', yaw = rng.range(0, 6);
-      const tipped = k === 'waste' || (k === 'oil' ? rng.chance(0.5) : i > 0 && k !== 'boom' && rng.chance(0.3)), m = { tox: 'paint', rad: 'paintYellow', oil: 'pipeOld', waste: 'paintYellow', boom: 'paintRed' }[k] || rng.pick(['rust', 'paintRed', 'rust', 'paint', 'pipeOld']);
+      const special = i === 0 || kind === 'tox' || kind === 'rad', k = special ? kind : 'plain', yaw = rng.range(0, 6), tipped = k === 'waste' || (k === 'oil' ? rng.chance(0.5) : i > 0 && k !== 'boom' && rng.chance(0.3));
+      const p = this.place(a, tipped ? 1.08 : 0.7, tipped ? 1.08 : 0.7, { wall: rng.chance(0.6), tries: 12, h: 1 }); if (!p) continue; const m = { tox: 'paint', rad: 'paintYellow', oil: 'pipeOld', waste: 'paintYellow', boom: 'paintRed' }[k] || rng.pick(['rust', 'paintRed', 'rust', 'paint', 'pipeOld']);
       const B = { kind: k, x: p.x, y: a.y, z: p.z, area: a, tipped }; B.c = this.post(p.x, a.y, p.z, 0.3, a.y + (tipped ? 0.55 : 0.88), 'tank', { barrel: B }); this.barrels.push(B); b.zone = a.zone.key;
       if (k === 'boom' || k === 'oil') { // these can go up, so they are their own objects
         const parts = [new THREE.CylinderGeometry(0.29, 0.29, 0.88, 18)]; for (const t of [0.02, 0.3, 0.6, 0.86]) parts.push(new THREE.TorusGeometry(0.29, 0.014, 6, 20).rotateX(Math.PI / 2).translate(0, t - 0.44, 0)); const g = mergeGeometries(parts), uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, uv.getX(q) * 1.2, uv.getY(q) * 0.6);
@@ -1005,7 +1025,7 @@ export class World {
     f.box('paint', -0.48, 0, -0.22, 0.48, 2.05, 0.2, 'B'); f.box('dark', -0.005, 0.1, 0.2, 0.005, 1.95, 0.206);
     for (const s of [-1, 1]) { f.box('rust', s * 0.06 - 0.012, 0.95, 0.2, s * 0.06 + 0.012, 1.15, 0.235); for (let i = 0; i < 5; i++) f.box('dark', s * 0.25 - 0.13, 0.3 + i * 0.05, 0.198, s * 0.25 + 0.13, 0.32 + i * 0.05, 0.206); }
     f.decal('signVolt', [0.24, 1.5, 0.21], [0, 0, 1], 0.24, 0.24);
-    for (let i = 0; i < 4; i++) f.tube('pipe', [-0.3 + i * 0.2, 2.05, -0.05], [-0.3 + i * 0.2, 4.1, -0.12], 0.022, { seg: 6 });
+    for (let i = 0; i < 4; i++) f.tube('pipe', [-0.3 + i * 0.2, 2.05, -0.05], [-0.3 + i * 0.2, CEIL, -0.12], 0.022, { seg: 6 });
     const q = { p: f.pt(0, 1.2, 0.26), out: f.dir(0, 0, 1), area: a, live: true }; f.col(-0.5, 0, -0.24, 0.5, 2.05, 0.21, 'duct', { volt: q }); this.voltage.push(q);
     if (rng.chance(0.4)) { q.hum = { type: 'hum', pos: f.pt(0, 1, 0), vol: 0.22 }; this.sounds.push(q.hum); }
   }
@@ -1017,7 +1037,7 @@ export class World {
     if (rng.chance(0.7)) { f.box('paint', 0.05, 0.8, -0.3, 0.5, 1.15, 0.08); f.box('dark', 0.09, 0.84, 0.08, 0.46, 1.11, 0.085); f.box('rust', 0.17, 0.77, -0.2, 0.38, 0.8, 0.0); }
     f.surf(-0.35, 0.77, 0.05); f.surf(0.6, 0.77, 0.2);
     this.nook(a, f.col(-0.74, 0, -0.36, 0.74, 0.77, 0.36, 'wood'), f, [0.17, 0.36, -0.02], [0, 0.1, 1], 0.8, 0.5);
-    const c = f.pt(rng.range(-0.3, 0.4), 0, 0.75); if (rng.chance(0.6)) { const yw = rng.range(0, 6); b.boxAt('rust', c.x, a.y + 0.25, c.z, 0.4, 0.04, 0.4, yw, 1.3); b.boxAt('rust', c.x, a.y + 0.05, c.z, 0.42, 0.04, 0.45, yw); }
+    const c = f.pt(rng.range(-0.3, 0.4), 0, 0.75), seat = this.rectCells(a, c.x - 0.3, c.z - 0.3, c.x + 0.3, c.z + 0.3).filter((i) => a.occ[i] !== 1); if (rng.chance(0.6) && [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]].every(([x, z]) => c.x + x > a.room.x0 + 0.2 && c.x + x < a.room.x1 - 0.2 && c.z + z > a.room.z0 + 0.2 && c.z + z < a.room.z1 - 0.2) && this.clearBox(c.x - 0.25, a.y + 0.05, c.z - 0.25, c.x + 0.25, a.y + 0.5, c.z + 0.25, -0.1)) { seat.forEach((i) => (a.occ[i] = Math.max(a.occ[i], 2))); const yw = rng.range(0, 6); b.boxAt('rust', c.x, a.y + 0.25, c.z, 0.4, 0.04, 0.4, yw, 1.3); b.boxAt('rust', c.x, a.y + 0.05, c.z, 0.42, 0.04, 0.45, yw); }
   }
   p_bench(a) {
     const p = this.place(a, 2, 0.75, { wall: true }); if (!p) return;
@@ -1051,7 +1071,7 @@ export class World {
       const s = this.freeSpot(a, 0.1, { mark: false, tries: 6, allowReserved: true }); if (!s) continue;
       const k = rng.pick([0, 0, 3, 3, 4, 4, 5, 5]), yw = rng.range(0, 6.28);
       if (k < 3) a.slips.push({ x: s.x, z: s.z, r: 0.24, stone: true });
-      if (k < 3) for (let j = 0; j < rng.int(2, 5); j++) this.pebbles.add(s.x + rng.range(-0.3, 0.3), a.y, s.z + rng.range(-0.3, 0.3), rng.range(0.012, 0.045), rng); else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if (this.solidAt(a, s.x + d.x, s.z + d.z)) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
+      if (k < 3) for (let j = 0; j < rng.int(2, 5); j++) this.pebbles.add(s.x + rng.range(-0.3, 0.3), a.y, s.z + rng.range(-0.3, 0.3), rng.range(0.012, 0.045), rng); else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if ([0.33, 0.66, 1].some((t) => this.solidAt(a, s.x + d.x * t, s.z + d.z * t))) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
       else b.boxAt('rust', s.x, a.y + 0.01, s.z, rng.range(0.1, 0.4), 0.012, rng.range(0.1, 0.3), yw, rng.range(-0.05, 0.05));
     }
   }
@@ -1062,6 +1082,11 @@ export class World {
     const { rng, b, L } = this;
     const warm = [1, 0.72, 0.4], green = [0.62, 0.95, 0.72], cold = [0.7, 0.88, 1], red = [1, 0.16, 0.08];
     const lamp = (zone, x, y, z, col, I, on, flick) => {
+      const r = zone.room, top = y; if (!r.dbl) { // under the beam, not in it; beside a pipe, not in it; never in a hole
+        const hs = [...(zone.level ? [] : [...this.floorHoles.values()].filter((h) => h.area.room === r).map((h) => ({ x0: h.x0 - 0.35, x1: h.x1 + 0.35, z0: h.z0 - 0.35, z1: h.z1 + 0.35 }))), ...[...this.ceilHoles.values()].filter((h) => h.area.zone === zone)];
+        const fit = (X, Z) => { const u = (X - r.x0) / C, i = Math.round(u), beam = i > 0 && i < r.w && Math.abs(u - i) * C < 0.24; const xx = beam ? r.x0 + i * C : X, yy = beam ? top - 0.2 : top; return xx > r.x0 + 0.5 && xx < r.x1 - 0.5 && Z > r.z0 + 0.5 && Z < r.z1 - 0.5 && !hs.some((h) => xx > h.x0 - 0.35 && xx < h.x1 + 0.35 && Z > h.z0 - 0.35 && Z < h.z1 + 0.35) && this.clearBox(xx - 0.15, yy - 0.36, Z - 0.15, xx + 0.15, yy - 0.01, Z + 0.15, 0) ? [xx, yy, Z] : null; };
+        let q = null; for (let k = 0; k < 160 && !q; k++) { const t = k * 2.4, d = k * 0.025; q = fit(x + Math.cos(t) * d, z + Math.sin(t) * d); } if (q) [x, y, z] = q;
+      }
       b.zone = zone.key;
       b.tube('rust', V(x, y - 0.1, z), V(x, y, z), 0.13, { seg: 12, caps: true });
       b.tube(on && !flick ? (col === red ? 'lampRed' : col === warm ? 'lampOn' : 'lampOnG') : 'lampOff', V(x, y - 0.28, z), V(x, y - 0.1, z), 0.07, { seg: 10, caps: true });
