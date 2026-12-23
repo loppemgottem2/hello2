@@ -25,26 +25,32 @@
   <div id="right"><div id="stats"></div><div id="info" hidden></div><div id="log" aria-live="polite"></div></div>
   <div id="dot"></div>
   <div id="prompt" hidden><kbd id="pkey">E</kbd><span id="ptext"></span><i id="pring"></i></div>
-  <div id="note" hidden></div>
+  <div id="note" hidden><button id="notex" aria-label="Close note">X</button><p id="notet"></p></div>
   <div id="torch"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h10v4l-3 4v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L7 6z"/></svg><span><i id="charge"></i></span></div>
   <div id="inv"></div>
+  <div id="sleep" hidden></div>
   <div id="stick"><i id="nub"></i></div>
-  <div id="btns"><button id="bPause">Pause</button><button id="bCough">Cough</button><button id="bLight">Light</button><button id="bStow">Stow</button><button id="bCrouch">Crouch</button><button id="bRun">Run</button><button id="bPress">Press</button><button id="bJump">Jump</button><button id="bHit">Hit</button><button id="bUse">Use</button></div>
+  <div id="btns"><button id="bPause">Pause<small>(settings)</small></button><button id="bLight">Light</button><button id="bStow">Stow</button><button id="bCrouch">Crouch</button><button id="bRun">Run</button><button id="bPress">Press</button><button id="bJump">Jump</button><button id="bHit">Hit</button><button id="bUse">Use</button></div>
 </div>
 <section id="menu" class="screen">
   <h1>Rid the Thing</h1>
   <button id="start" class="go">Play</button>
 </section>
 <section id="loading" class="screen" hidden><p id="load"></p></section>
-<section id="pause" class="screen" hidden><h2>Paused</h2><button id="resume" class="go">Keep looking</button><h3>Notes</h3><ul id="notes"></ul><label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><label>Graphics <select id="gfx"><option value="low">Low, for slow phones</option><option value="medium">Medium</option><option value="high">High</option></select></label><div class="row"><button id="mute">Sound: on</button><button id="quit">New facility</button></div><h3 id="keysh">Controls</h3>
+<section id="pause" class="screen" hidden><h2>Paused</h2><button id="resume" class="go">Keep looking</button><div class="row"><button id="leave">Leave game</button><button id="quit">New facility</button><button id="mute">Sound: on</button></div><label>Look speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><label>Graphics <select id="gfx"><option value="low">Low, for slow phones</option><option value="medium">Medium</option><option value="high">High</option></select></label><label>Layout number <input id="lay" type="number" inputmode="numeric" min="1" max="999999999" placeholder="any number"><button id="laygo">Go</button></label>
+<h3>Play with friends</h3><div id="mp"></div>
+<h3>Notes you found</h3><ul id="notes"></ul>
+<h3>Stats</h3><dl id="recs" class="keys"></dl>
+<h3>Rare finds <span id="raren"></span></h3><ul id="rares"></ul>
+<h3 id="keysh">Controls</h3>
   <dl class="keys">
     <div><dt>W A S D</dt><dd>Walk</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Shift</dt><dd>Run</dd></div><div><dt>Space</dt><dd>Jump, swim up, climb out</dd></div>
-    <div><dt>C</dt><dd>Crouch, dive</dd></div><div><dt>E</dt><dd>Pick up, eat, drink, open, cuff</dd></div><div><dt>Left click</dt><dd>Hit</dd></div><div><dt>Hold right click or R</dt><dd>Press to test if it holds</dd></div>
-    <div><dt>F</dt><dd>Flashlight on or off</dd></div><div><dt>H</dt><dd>Cough</dd></div><div><dt>Hold left click</dt><dd>Pull a web off your face</dd></div><div><dt>Q</dt><dd>Put flashlight away</dd></div><div><dt>G</dt><dd>Throw scrap</dd></div><div><dt>1 to 9</dt><dd>Use an item</dd></div>
+    <div><dt>C</dt><dd>Crouch, dive</dd></div><div><dt>Z</dt><dd>Crawl</dd></div><div><dt>T</dt><dd>Reload</dd></div><div><dt>X</dt><dd>Close a note</dd></div><div><dt>E</dt><dd>Pick up, eat, drink, open, cuff</dd></div><div><dt>Left click</dt><dd>Hit</dd></div><div><dt>Hold right click or R</dt><dd>Press to test if it holds</dd></div>
+    <div><dt>F</dt><dd>Flashlight on or off</dd></div><div><dt>Hold left click</dt><dd>Clear your face</dd></div><div><dt>Q</dt><dd>Put flashlight away</dd></div><div><dt>G</dt><dd>Throw what you hold</dd></div><div><dt>1 to 9</dt><dd>Use an item</dd></div>
     <div><dt>Tab</dt><dd>Free the cursor to press the bars</dd></div><div><dt>Esc</dt><dd>Pause, notes, settings</dd></div>
   </dl>
   <p class="small" id="seedline"></p></section>
-<section id="end" class="screen" hidden><h2 id="endt"></h2><p id="ends"></p><button id="again" class="go">New facility</button><div class="row"><button id="same">Same layout again</button></div><p class="small" id="endseed"></p></section>
+<section id="end" class="screen" hidden><h2 id="endt"></h2><p id="ends"></p><button id="again" class="go">New facility</button><div class="row"><button id="same">Same layout again</button><button id="home">Leave game</button></div><p class="small" id="endrec"></p><p class="small" id="endseed"></p></section>
 <script type="module">/*JS*/</script>
 </body>
 </html>

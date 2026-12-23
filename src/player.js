@@ -5,7 +5,7 @@ import { WATER_Y, H } from './layout.js';
 import { clamp, damp, lerp, rnd } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const STAND = 1.64, CROUCH = 0.92;
+const STAND = 1.64, CROUCH = 0.92, PRONE = 0.36;
 export function nearify(o) { o.traverse((m) => { if (m.isMesh) { m.material = nearMat(m.material); m.frustumCulled = false; } }); return o; }
 
 export class Player {
@@ -24,10 +24,10 @@ export class Player {
     const down = this.tumble > 0, stuck = this.held > 0; this.held = Math.max(0, this.held - dt);
     let mx = inp.mx, mz = inp.mz; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     if (down || stuck) mx = mz = 0;
-    this.crouch = inp.crouch; const wantRun = inp.run && ml > 0.3 && !this.crouch && s.v.energy < 97 && s.limp < 0.5;
+    this.crouch = inp.crouch || inp.prone; this.prone = !!inp.prone && !this.inPool && !this.onLad; { const top = this.prone ? 0.52 : this.crouch ? 1.05 : 1.74; if (top > (this.tallNow || 1.74) + 0.05 && this.ground) { const up = w.ray(V(p.x, p.y + 0.3, p.z), V(0, 1, 0), top - 0.28); if (up) { this.crouch = true; this.prone = this.tallNow < 0.8 || up.t < 0.75; } } this.tallNow = this.prone ? 0.52 : this.crouch ? 1.05 : 1.74; } const wantRun = inp.run && ml > 0.3 && !this.crouch && s.v.energy < 97 && s.limp < 0.5;
     const swim = this.inPool && p.y + 1.15 < WATER_Y; this.swim = swim; this.under = this.inPool && this.eyePos.y < WATER_Y - 0.02;
     this.running = wantRun && !swim && this.ground; this.moving = ml > 0.1 && !down && !stuck;
-    let sp = this.crouch ? 1.25 : wantRun ? 4.5 : 2.35; sp *= 1 - 0.5 * s.limp; sp *= 1 - 0.25 * clamp((s.v.energy - 60) / 40); sp *= this.slow;
+    let sp = this.prone ? 0.62 : this.crouch ? 1.25 : wantRun ? 4.5 : 2.35; sp *= 1 - 0.5 * s.limp; sp *= 1 - 0.25 * clamp((s.v.energy - 60) / 40); sp *= this.slow;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); let wx = (mx * cy + mz * sy) * sp, wz = (-mx * sy + mz * cy) * sp;
 
     // ladders
@@ -46,8 +46,8 @@ export class Player {
     } else {
       this.onLad = false;
       if (swim) this.swimStep(dt, inp, mx, mz, sp, lad); else {
-        const acc = this.ground ? (this.slipT > 0 ? 1.2 : 11) : 2.2; this.slipT = Math.max(0, (this.slipT || 0) - dt);
-        this.vel.x = damp(this.vel.x, wx, acc, dt); this.vel.z = damp(this.vel.z, wz, acc, dt);
+        let acc = this.ground ? (this.slipT > 0 ? 1.2 : 11) : 2.2; this.slipT = Math.max(0, (this.slipT || 0) - dt);
+        if (this.ice) acc *= 0.13; this.vel.x = damp(this.vel.x, wx, acc, dt); this.vel.z = damp(this.vel.z, wz, acc, dt);
         if (inp.jump && this.ground && !down && !stuck && !this.crouch && s.v.energy < 96) { this.vel.y = 4.5 * (1 - 0.35 * s.limp); this.ground = false; s.raw('energy', 3); this.a.grunt(0.35); this.fallTop = p.y; }
         this.vel.y -= 12.5 * dt;
       }
@@ -60,7 +60,7 @@ export class Player {
     } else this.vaultT = 0;
 
     // camera
-    const target = down ? 0.38 : this.crouch && !swim ? CROUCH : STAND; this.eye = damp(this.eye, target, down ? 9 : 8, dt);
+    const target = down ? 0.38 : this.prone && !swim ? PRONE : this.crouch && !swim ? CROUCH : STAND; this.eye = damp(this.eye, target, down ? 9 : 8, dt);
     const spd = Math.hypot(this.vel.x, this.vel.z); this.walk = damp(this.walk, this.ground && this.moving ? spd : 0, 8, dt);
     this.bob += spd * dt * (this.crouch ? 3.4 : this.running ? 2.35 : 2.9);
     const limp = s.limp, b = Math.sin(this.bob * 2) * 0.02 * Math.min(1, this.walk / 2) - (limp * 0.075 * Math.max(0, Math.sin(this.bob)) * Math.min(1, this.walk)), sway = Math.cos(this.bob) * 0.014 * Math.min(1, this.walk / 2);
@@ -68,10 +68,10 @@ export class Player {
     this.roll = damp(this.roll, -mx * 0.012 + limp * 0.03 * Math.sin(this.bob) + tm * 0.75 * (this.tumbleDir || 1), 8, dt);
     this.eyePos.set(p.x + cy * sway, p.y + this.eye + (swim ? Math.sin(s.time * 1.6) * 0.03 - 0.05 : b), p.z - sy * sway);
     const c = w.ceilingAt(p.x, p.z, p.y + 0.6); if (this.eyePos.y > c - 0.12) this.eyePos.y = c - 0.12;
-    this.cam.position.copy(this.eyePos); this.cam.rotation.set(this.pitch + this.kick * 0.06 + tm * 0.3, this.yaw, this.roll, 'YXZ'); this.cam.updateMatrixWorld();
+    this.cam.position.copy(this.eyePos); if (this.flip && !down) this.flip = 0; const fl = this.flip ? -Math.min(1, (this.tumbleMax - this.tumble) / 0.8) * 6.283 : 0; if (this.headless) { this.hl = (this.hl || 0) + dt; this.cam.position.y -= Math.min(0.24, this.hl * this.hl * 3); this.roll += dt * 7 * Math.max(0, 1 - this.hl * 0.8); this.body.g && (this.body.g.visible = false); } this.cam.rotation.set(this.pitch + this.kick * 0.06 + tm * 0.3 + fl, this.yaw, this.roll, 'YXZ'); this.cam.updateMatrixWorld();
     this.cam.getWorldDirection(this.fwd);
     // footsteps
-    if (this.ground && !swim && this.walk > 0.3) { this.stepAcc += spd * dt; const st = this.running ? 1.25 : this.crouch ? 0.7 : 0.82; if (this.stepAcc > st) { this.stepAcc = 0; this.a.step(this.wetFeet ? 'water' : this.surface, this.crouch ? 0.35 : this.running ? 1.5 : 1); this.onStep?.(); } }
+    if (this.ground && !swim && this.walk > 0.3) { this.stepAcc += spd * dt; const st = this.running ? 1.25 : this.crouch ? 0.7 : 0.82; if (this.stepAcc > st) { this.stepAcc = 0; this.a.step(this.soft ? 'lino' : this.wetFeet ? 'water' : this.surface, this.prone ? 0.2 : this.crouch ? 0.35 : this.running ? 1.5 : 1); this.onStep?.(); } }
     this.body.update(dt);
   }
   swimStep(dt, inp, mx, mz, sp, lad) {
@@ -91,7 +91,7 @@ export class Player {
     if (this.moving && Math.random() < dt * 0.9 && depth < 0.3) this.a.splash(0.25);
   }
   integrate(dt) {
-    const p = this.pos, w = this.w, v = this.vel, dist = v.length() * dt, n = Math.max(1, Math.ceil(dist / 0.09)), h = dt / n, tall = this.crouch || this.tumble > 0 ? 1.05 : 1.74;
+    const p = this.pos, w = this.w, v = this.vel, dist = v.length() * dt, n = Math.max(1, Math.ceil(dist / 0.09)), h = dt / n, tall = this.prone ? 0.52 : this.crouch || this.tumble > 0 ? 1.05 : 1.74;
     const wasGround = this.ground; this.touch = null;
     for (let i = 0; i < n; i++) {
       p.x += v.x * h; p.z += v.z * h;
@@ -181,7 +181,7 @@ class Body {
   play(type, dur) { this.act = { type, t: 0, dur }; }
   update(dt) {
     const p = this.p, g = this.g, k = p.eye / STAND, swim = p.swim, ph = p.bob, w = Math.min(1, p.walk / 2.2), back = 0.13 + 0.05 * Math.max(0, -p.pitch);
-    g.position.set(p.pos.x + Math.sin(p.yaw) * back, p.eyePos.y - p.eye, p.pos.z + Math.cos(p.yaw) * back); g.rotation.y = p.yaw; g.visible = p.tumble <= 0.05; this.buttons.visible = !p.crouch && k > 0.93 && !swim;
+    g.position.set(p.pos.x + Math.sin(p.yaw) * back, p.eyePos.y - p.eye, p.pos.z + Math.cos(p.yaw) * back); g.rotation.y = p.yaw; g.visible = p.tumble <= 0.05 && p.eye > 0.62; this.camQ = null; this.buttons.visible = !p.crouch && k > 0.93 && !swim;
     let hip = Math.max(0.42, 0.9 * lerp(0.42, 1, clamp((k - 0.55) / 0.45))), lean = (1 - k) * 0.7 + (p.running ? 0.12 : 0) + (swim ? 1.1 : 0);
     const hz = swim ? 0.66 : 0; if (swim) hip = p.eye - 0.56; this.torso.position.set(0, hip, hz); this.torso.rotation.x = -lean; this.hips.position.set(0, hip - 0.02, hz);
     for (const l of this.legs) {
@@ -193,9 +193,10 @@ class Body {
     // arms live in a frame at the eye that only half follows the pitch
     const ar = this.arms; ar.position.copy(p.eyePos); ar.rotation.set(0, p.yaw, 0); ar.visible = p.tumble <= 0.05;
     const pq = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch, 0, 0)), cam = (x, y, z) => V(x, y, z).applyQuaternion(pq), E = (x, y, z) => pq.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'))), Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+    this.camQ = pq; this.camO = V();
     // How much room is there in front of the hands? Pull them in before they reach a wall.
     { const o = p.eyePos, f = p.fwd, h0 = p.w.ray(o, f, 0.95), tip = cam(0.225, -0.2, -0.52).applyAxisAngle(V(0, 1, 0), p.yaw), l = tip.length(), h1 = p.w.ray(o, tip.divideScalar(l), l + 0.06), low = cam(0.1, -0.24, -0.4).applyAxisAngle(V(0, 1, 0), p.yaw), l2 = low.length(), h2 = p.w.ray(o, low.divideScalar(l2), l2 + 0.05); const need = Math.max(h0 ? 0.56 - h0.t : 0, h1 ? l + 0.06 - h1.t : 0, h2 ? l2 + 0.05 - h2.t : 0); this.pull = damp(this.pull, clamp(need, 0, 0.34), need > this.pull ? 26 : 8, dt); this.reach = h0 ? h0.t : 1; }
-    if (this.act) { this.act.t += dt / this.act.dur; if (this.act.t >= 1) this.act = null; }
+    if (this.act) { this.act.t += dt / this.act.dur; if (this.act.t >= 1) this.act = null; } if (p.armed && this.act?.type === 'hit') this.act = null;
     const act = this.act, hold = p.torchHeld;
     this.torchOut = damp(this.torchOut, hold ? 1 : 0, 9, dt);
     for (const arm of [this.L, this.R]) {
@@ -205,6 +206,7 @@ class Body {
       if (swim) { const st = Math.sin((p.stroke || 0) * 2.4); t = cam(s * (0.2 + 0.2 * Math.max(0, st)), -0.16, -0.42 - 0.1 * -st); q = E(0.1, -s * 0.2 - s * 0.6 * Math.max(0, st), s * 0.7); c = 0.12; }
       if (p.onLad) { t = cam(s * 0.2, 0.02 + 0.16 * Math.sin(p.pos.y * 5 + o), -0.36); q = E(0.3, 0, 0); c = 0.9; }
       if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; const u = this.pull; t = cam(0.235 + bx - u * 0.1, y + by - u * 0.22, -0.27 + u * 0.78); q = E(0.16 + u * 1.3, 0.42, 1.25); c = 0.8; sp = 26; }
+      if (s < 0 && p.armed) { const b = p.armed === 'bazooka', r = p.armed === 'rifle'; t = b ? cam(-0.17, -0.2, -0.3) : r ? cam(-0.06, -0.19, -0.52) : cam(-0.065, -0.19, -0.42); q = E(0.35, -0.1, -0.9); c = 0.85; sp = 26; }
       if (s < 0 && p.carrying) { t = cam(-0.15, -0.21 + Math.sin(p.s.time * 1.7) * 0.004, -0.42); q = E(0.5, -0.35, -1.45); c = 0.5; sp = 14; }
       if (act && (act.hand === s || (!act.hand && s < 0) || act.type === 'cuff')) {
         const e = Math.sin(Math.min(1, act.t) * Math.PI);

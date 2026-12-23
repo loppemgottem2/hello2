@@ -52,6 +52,8 @@ export class Audio {
     this.ok = true;
   }
   get gain() { return this.muted ? 0 : 0.95; }
+  // Damaged ears: everything goes dull.
+  muffle(k) { if (this.under || !this.water || Math.abs(k - (this.muf || 0)) < 0.03) return; this.muf = k; this.water.frequency.setTargetAtTime(18000 * Math.pow(0.026, k), this.t, 0.15); }
   fade(v, k = 0.04) { if (!this.out) return; const p = this.out.gain, t = this.t; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, k); }
   wake() { this.want = true; clearTimeout(this.slp); const c = this.ctx; if (!c) return; const go = () => this.want && this.fade(this.gain, 0.08); c.resume().then(go, () => {}); } // always ask: a context that is about to stop still says it is running
   // Fade before stopping: cutting a running sound dead is a loud click.
@@ -61,7 +63,7 @@ export class Audio {
   setTension(v) { if (this.ok && Math.abs(v - (this.tv || 0)) > 0.004) { this.tv = v; this.tense.gain.setTargetAtTime(v, this.t, 0.6); } }
   listener(p, f, under) {
     if (!this.ok) return; this.lp = p; this.f = f;
-    if (under !== this.under) { this.under = under; this.water.frequency.setTargetAtTime(under ? 420 : 18000, this.t, 0.08); }
+    if (under !== this.under) { this.muf = 0; this.under = under; this.water.frequency.setTargetAtTime(under ? 420 : 18000, this.t, 0.08); }
     const t = this.t; if (t < this.pt && this.pt - t < 1) return; this.pt = t + 0.07; // turn what is already sounding with the head
     this.live = this.live.filter((v) => v.end > t); for (const v of this.live) this.aim(v);
     const L = this.loops; for (const l of L) l.now = l.v * this.hear(l.pos, l.ref, l.roll).g; L.slice().sort((a, b) => b.now - a.now).forEach((l, i) => l.run(i < LOOPS && l.now > (l.src ? QUIET * 0.6 : QUIET)));

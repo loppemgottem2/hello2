@@ -24,7 +24,7 @@ select{font:inherit;color:inherit;background:#1a1512;border:1px solid #6d5a48;bo
 .tube i{position:absolute;left:0;right:0;bottom:0;height:0;transition:height .35s}
 .stat svg{width:16px;height:16px;filter:drop-shadow(0 1px 2px #000)}
 .stat.mid{color:#d8a04a}.stat.hot{color:#f04a35}.stat.hot .tube{border-color:#f04a35}
-.stat b{position:absolute;left:50%;top:70px;transform:translateX(-50%);font-size:14px;color:#ffb38a;opacity:0;white-space:nowrap;pointer-events:none}.stat.gain b{animation:gain 1.4s ease-out}@keyframes gain{0%{opacity:0;top:58px}15%{opacity:1}70%{opacity:1}100%{opacity:0;top:76px}}
+#note p{margin:0}#notex{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(20,14,10,.82);color:#e9dcc3;font:600 19px/1 system-ui,sans-serif;cursor:pointer}#bPause small{display:block;font-size:10px;opacity:.75;line-height:1}
 #why div{display:flex;justify-content:space-between;gap:12px}#why span{color:#ffb38a;font-variant-numeric:tabular-nums}
 .stat.up{animation:up .7s}@keyframes up{30%{transform:translateY(-3px) scale(1.18);color:#fff}}
 #info{pointer-events:auto;width:300px;margin-top:6px;padding:10px 12px;background:rgba(14,11,9,.92);border:1px solid #54402f;border-radius:4px;font-size:15px;text-align:left}
@@ -35,7 +35,7 @@ select{font:inherit;color:inherit;background:#1a1512;border:1px solid #6d5a48;bo
 #prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);padding:6px 12px;background:rgba(12,10,8,.66);border-radius:4px;font-size:17px;overflow:hidden;white-space:nowrap}
 kbd{font:700 14px var(--f);border:1px solid var(--dim);border-radius:3px;padding:0 6px;margin-right:8px}
 #pring{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--rust)}
-#note{position:absolute;left:50%;bottom:20%;transform:translateX(-50%) rotate(-.7deg);width:min(440px,86vw);padding:44px 46px 58px;background:center/100% 100% no-repeat;color:#2a2018;text-shadow:none;font:20px/1.35 "Segoe Print","Bradley Hand",cursive;filter:drop-shadow(0 8px 16px #000)}
+#note{position:absolute;left:50%;bottom:20%;transform:translateX(-50%) rotate(-.7deg);width:min(440px,86vw);padding:44px 46px 58px;background:center/100% 100% no-repeat;color:rgba(24,24,34,.88);text-shadow:0 0 1px rgba(24,24,34,.4);font:20px/1.35 "Segoe Print","Bradley Hand","Noteworthy",cursive;pointer-events:auto;filter:drop-shadow(0 8px 16px #000)}
 #torch{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:20px;display:flex;gap:8px;align-items:center;color:var(--dim)}#torch svg{width:18px}#torch span{width:86px;height:9px;border:1px solid #6d5a48;border-radius:2px;background:rgba(10,8,7,.7)}#charge{display:block;height:100%;background:#cdb56a}#charge.low{background:#c33a22}
 #inv{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:16px;display:flex;flex-wrap:wrap;gap:5px;max-width:62vw;pointer-events:auto}
 #inv button{padding:5px 9px;background:rgba(12,10,8,.66);border:1px solid #4a3a2c;border-radius:4px;font-size:15px}#inv button:hover{border-color:var(--rust)}#inv em{font-style:normal;color:var(--rust);margin-left:5px}
@@ -43,7 +43,7 @@ kbd{font:700 14px var(--f);border:1px solid var(--dim);border-radius:3px;padding
 .screen{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 22px;text-align:center;background:linear-gradient(rgba(8,6,5,.5),rgba(8,6,5,.86)),url(/*MENU*/) center/cover #0b0a09;touch-action:pan-y}
 .screen>:first-child{margin-top:auto}.screen>:last-child{margin-bottom:auto}
 #loading{background:#0b0a09}
-#pause,#end{background:rgba(8,7,6,.86)}
+#sleep{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3}#rares{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 18px;width:min(720px,100%);text-align:left}#rares li{padding:7px 10px;border:1px solid #4a3d30;border-radius:4px;color:#83786a}#rares li b{display:block}#rares li.got{border-color:#b98a3a;color:#e8d9b4}#raren{color:var(--dim);font-weight:400}#pause input[type=number],#mp input{width:9.5em;padding:8px 10px;border:1px solid #6d5a48;border-radius:4px;background:#14100c;color:inherit;font:inherit}#laygo,#mp button{padding:8px 14px;border:1px solid #6d5a48;border-radius:4px;margin-left:8px}#mp{display:grid;gap:8px;justify-items:center;max-width:56ch}#mp code{font:700 26px/1.2 ui-monospace,monospace;letter-spacing:.12em;color:#e8c87c}#pause,#end{background:rgba(8,7,6,.86)}
 h1{font-size:clamp(48px,9vw,104px);line-height:.95;margin:0;font-weight:700;letter-spacing:-.02em;color:#c9662c;text-wrap:balance}
 h2{font-size:clamp(36px,6vw,64px);line-height:1;margin:0;color:#c9662c}h3{margin:10px 0 0;font-size:18px}
 .screen p{max-width:56ch;margin:0;text-wrap:pretty}.small{color:var(--dim);font-size:15px}

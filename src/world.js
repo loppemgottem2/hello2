@@ -1,5 +1,8 @@
 // Turns a layout into geometry, colliders, hiding spots and lights.
 import * as THREE from 'three';
+import { Pebbles, Chains } from './props.js';
+import { dressDoor, secretPanel } from './doors.js';
+import { themes } from './rooms.js';
 import { C, N, H, CEIL, TOP, DOOR_W, DOOR_H, RISE, TREAD, STEPS, WATER_Y, POOL_BOTTOM, wallPoint, wallLen, sideNormal, roomAt, zoneKey } from './layout.js';
 import { Builder } from './builder.js';
 import { mats, tex, U } from './textures.js';
@@ -20,7 +23,7 @@ export class World {
     this.zones = new Map(); this.areas = [];
     this.interactables = []; this.hazards = []; this.spots = []; this.critters = [];
     this.weak = []; this.emitters = []; this.sounds = []; this.flickers = []; this.surfaces = []; this.anims = []; this.leaks = []; this.valves = []; this.gauges = []; this.barrels = []; this.voltage = []; this.lockers = []; this.caves = []; this.pipeRuns = []; this.webAt = [];
-    this.group = new THREE.Group(); scene.add(this.group);
+    this.group = new THREE.Group(); scene.add(this.group); this.pebbles = new Pebbles(this); this.chains = new Chains(this);
     U.uPool.value.set(L.pool.x0, L.pool.z0, L.pool.x1, L.pool.z1);
 
     this.initZones();
@@ -171,7 +174,7 @@ export class World {
       if (zoneHere) {
         const kind = r.kinds[level];
         const wall = kind === 'pool' ? 'tile' : kind === 'lab' ? rng.pick(['tile', 'plasterBlue']) : rng.pick(['plaster', 'plasterBlue', 'brick', 'plaster', 'concrete']);
-        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'lino', 'lino']);
+        const floor = kind === 'pool' || kind === 'lab' ? 'tile' : kind === 'pump' || kind === 'electrical' ? 'plate' : kind === 'bunk' || kind === 'office' ? 'wood' : rng.pick(['concrete', 'concrete', 'plate', 'lino', 'lino', 'smooth']);
         this.zones.set(k, {
           key: k, room: r, level, kind, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: level * H, y1: r.dbl ? TOP : level ? TOP : CEIL,
           lights: [], air: r.air[level], wall, dado: wall === 'brick' || wall === 'tile' ? null : 'dado', floor, visited: false,
@@ -190,6 +193,7 @@ export class World {
     if (rng.chance(0.09) && roomy.length) { const z = roomy.pop(); z.theme = 'webs'; if (z.air === 'gas') z.air = 'dusty'; }
     for (const z of some) if (z.level === 0 && !z.theme && rng.chance(0.075)) { z.flood = rng.pick([rng.range(0.05, 0.12), rng.range(0.14, 0.24), rng.range(0.26, 0.38)]); z.murk = rng.pick(['clear', 'silt', 'worms', 'trash', 'worms', 'silt']); }
     for (const d of L.doors) if (d.level === 0) { const q = [d.a, d.b].map((i) => this.zones.get(i * 2)?.flood || 0); if (q[0] || q[1]) { d.sill = Math.max(...q) + 0.025; d.leaf = false; } }
+    themes(this);
   }
   initOcc(a) {
     const { L } = this, r = a.room;
@@ -397,7 +401,7 @@ export class World {
     if (!door) box(0, C, y0 - 0.3, y0 + H);
     else {
       box(0, u0, y0 - 0.3, y0 + H); box(u1, C, y0 - 0.3, y0 + H); box(u0, u1, y0 + DOOR_H, y0 + H);
-      const t = WT + 0.05, f = 0.09; // steel frame
+      if (door.secret) return; const t = WT + 0.05, f = 0.09; // steel frame
       const fr = (a0, a1, ya, yb) => (s < 2 ? b.box('paint', pl - t, ya, z0 + a0, pl + t, yb, z0 + a1) : b.box('paint', x0 + a0, ya, pl - t, x0 + a1, yb, pl + t));
       fr(u0 - 0.02, u0 + f, y0, y0 + DOOR_H); fr(u1 - f, u1 + 0.02, y0, y0 + DOOR_H); fr(u0 - 0.02, u1 + 0.02, y0 + DOOR_H - f, y0 + DOOR_H + 0.02);
       if (s < 2) b.box('plate', pl - t, y0 - 0.02, z0 + u0, pl + t, y0 + 0.012, z0 + u1); else b.box('plate', x0 + u0, y0 - 0.02, pl - t, x0 + u1, y0 + 0.012, pl + t);
@@ -416,6 +420,7 @@ export class World {
         for (const yy of [0.35, 1.9]) { const r = new THREE.Mesh(boxUV(w, 0.12, 0.02), trim); r.position.set(w / 2, yy, s * 0.035); g.add(r); }
       }
       g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+      if (d.secret) { g.clear(); g.add(...secretPanel(this, d).children); }
       const base = d.axis === 'x' ? -Math.PI / 2 : 0;
       g.position.set(d.axis === 'x' ? d.px : d.px - w / 2, y, d.axis === 'x' ? d.pz - w / 2 : d.pz);
       g.rotation.y = base;
@@ -424,7 +429,8 @@ export class World {
       const door = { open: false, ang: 0, dir: rng.sign(), c, g, base, stuck: rng.chance(0.32) ? rng.int(1, 2) : 0, want: 1 };
       d.door = door; c.door = door;
       this.interactables.push({ kind: 'door', pos: V(d.px, y + 1.2, d.pz), r: 0.75, label: () => (door.open ? 'Close door' : door.tried ? 'Pull harder' : 'Open door'), door, skip: c });
-      if (rng.chance(0.3)) { door.open = true; door.stuck = 0; door.ang = 1; c.on = false; g.rotation.y = base + 1.75 * door.dir; }
+      dressDoor(this, d, door); if (d.secret) { door.secretly = d.secret; door.stuck = 0; c.x0 -= 0.08; c.x1 += 0.08; c.z0 -= 0.08; c.z1 += 0.08; const it = this.interactables[this.interactables.length - 1]; it.r = 0.4; it.label = () => (door.open ? 'Push the wall shut' : door.secretly ? 'This part of the wall gives' : 'Pull the wall open'); }
+      if (!d.secret && !d.drown && !door.boards && !door.lock && rng.chance(0.3)) { door.open = true; door.stuck = 0; door.ang = 1; c.on = false; g.rotation.y = base + 1.75 * door.dir; }
     }
   }
 
@@ -474,12 +480,12 @@ export class World {
         g.position.copy(p0); g.rotation.y = -Math.atan2(p1.z - p0.z, p1.x - p0.x);
         this.group.add(g);
         const w = { kind: 'rail', mesh: g, cols: [], strength: rng.range(0.3, 0.9), load: 0 };
-        for (const k of [0.33, 0.67]) { const q = pt(t0 + (t1 - t0) * k, 0); w.cols.push(this.post(q.x, H, q.z, 0.08, H + 1.08, 'metal', { weak: w })); }
+        for (const k of [0.33, 0.67]) { const q = pt(t0 + (t1 - t0) * k, 0); w.cols.push(this.post(q.x, H, q.z, 0.08, H + 1.08, 'metal', { weak: w, rail: true })); }
         this.weak.push(w);
         continue;
       }
       for (const y of [1.05, 0.55]) b.tube('paintYellow', pt(t0, y), pt(t1, y), 0.026, { seg: 7 });
-      for (const k of [0.33, 0.67]) { const q = pt(t0 + (t1 - t0) * k, 0); this.post(q.x, H, q.z, 0.08, H + 1.08); }
+      for (const k of [0.33, 0.67]) { const q = pt(t0 + (t1 - t0) * k, 0); this.post(q.x, H, q.z, 0.08, H + 1.08, 'metal', { rail: true }); }
     }
     this.stairs(L.stairs[0], zone);
     { const q = L.stairs[0].steps[7], x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, ar = this.areas.find((k) => k.room.id === r.id && k.level === 0), side = rng.sign(), f = a.sdir < 2 ? V(0, 0, side) : V(side, 0, 0); this.addSpot({ type: 'nook', area: ar, pos: V(x, 0.62, z), face: f, r: 0.55, scale: 0.95, ghost: this.col(x - 0.26, 0.2, z - 0.26, x + 0.26, 1.1, z + 0.26, 'flesh', { on: false }) }); this.spots.at(-1).ghost.spot = this.spots.at(-1); }
@@ -863,9 +869,9 @@ export class World {
       b.zone = a.zone.key;
       const cells = a.room.w * a.room.h, list = sets[a.kind] || sets.storage;
       let n = Math.min(list.length, Math.round(cells * 0.75) + 1);
-      if (a.room.dbl) n = a.level ? (a.room.kind === 'pool' ? 1 : 5) : 6;
+      if (a.room.dbl) n = a.level ? (a.room.kind === 'pool' ? 1 : 5) : 6; if (a.zone.is === 'secret') continue; if (a.zone.bare) n = Math.min(n, 1); if (a.zone.is === 'drowned') n = Math.min(n, 2);
       for (let i = 0; i < n; i++) this['p_' + list[i % list.length]](a);
-      this.debris(a, a.room.dbl ? 13 : 3 + cells);
+      this.debris(a, a.zone.bare ? 1 : a.room.dbl ? 11 : 2 + cells);
     }
   }
   p_pump(a) {
@@ -949,6 +955,7 @@ export class World {
         if (rng.chance(0.35)) continue;
         const k = rng.int(0, 2), h = rng.range(0.1, 0.32), q = f.pt(x, y + 0.03, rng.range(-0.1, 0.1));
         if (k === 0) b.boxAt(rng.pick(['wood', 'paint', 'rust']), q.x, q.y + h / 2, q.z, rng.range(0.15, 0.34), h, rng.range(0.15, 0.3), f.yaw + rng.range(-0.3, 0.3));
+        else if (h < 0.2 && rng.chance(0.6)) (this.shelfCans ??= []).push({ p: q.clone(), area: a });
         else b.tube(rng.pick(['rust', 'pipe', 'paintRed', 'paintYellow']), q, q.clone().add(V(0, h, 0)), rng.range(0.04, 0.09), { seg: 10, caps: true });
       }
       if (y > 0.5 && y < 1.5) f.surf(rng.range(-0.7, 0.7), y + 0.03, 0.17);
@@ -1040,7 +1047,7 @@ export class World {
       const s = this.freeSpot(a, 0.1, { mark: false, tries: 6, allowReserved: true }); if (!s) continue;
       const k = rng.pick([0, 0, 3, 3, 4, 4, 5, 5]), yw = rng.range(0, 6.28);
       if (k < 3) a.slips.push({ x: s.x, z: s.z, r: 0.24, stone: true });
-      if (k < 3) for (let j = 0; j < rng.int(2, 6); j++) { const q = rng.range(0.02, 0.09); b.boxAt('concrete', s.x + rng.range(-0.3, 0.3), a.y + q * 0.3, s.z + rng.range(-0.3, 0.3), q * 1.5, q, q * 1.2, rng.range(0, 3), rng.range(-0.4, 0.4)); } else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if (this.solidAt(a, s.x + d.x, s.z + d.z)) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
+      if (k < 3) for (let j = 0; j < rng.int(2, 5); j++) this.pebbles.add(s.x + rng.range(-0.3, 0.3), a.y, s.z + rng.range(-0.3, 0.3), rng.range(0.012, 0.045), rng); else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if (this.solidAt(a, s.x + d.x, s.z + d.z)) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
       else b.boxAt('rust', s.x, a.y + 0.01, s.z, rng.range(0.1, 0.4), 0.012, rng.range(0.1, 0.3), yw, rng.range(-0.05, 0.05));
     }
   }
@@ -1073,7 +1080,7 @@ export class World {
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n, x = r.w >= r.h ? r.x0 + (r.x1 - r.x0) * t : r.cx + 0.7, z = r.w >= r.h ? r.cz + 0.7 : r.z0 + (r.z1 - r.z0) * t;
         const spawnHere = r.id === L.spawn && zone.level === 0 && i === 0;
-        const on = spawnHere || rng.chance(0.58);
+        const on = !zone.dark && (spawnHere || rng.chance(0.58));
         lamp(zone, x, top, z, rng.chance(0.13) && !spawnHere ? red : col, 2.1, on, on && !spawnHere && rng.chance(0.24));
       }
     }
@@ -1114,7 +1121,7 @@ export class World {
     }
     return out;
   }
-  finish() { this.meshes = this.b.finish(this.group, (bk) => this.bake(bk)); return this.meshes; }
+  finish() { this.pebbles.finish(); this.chains.finish(); this.meshes = this.b.finish(this.group, (bk) => this.bake(bk)); return this.meshes; }
   lightAt(x, y, z, out) {
     const zone = this.zoneAt(x, y, z); out.setRGB(0, 0, 0);
     if (zone) for (const l of zone.lights) { const q = (l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2, k = (l.I * 0.36) / (1 + q * (l.soft || 0.16)); out.r += l.c[0] * k; out.g += l.c[1] * k; out.b += l.c[2] * k; }

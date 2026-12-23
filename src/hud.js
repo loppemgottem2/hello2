@@ -128,6 +128,7 @@ export class Hud {
   }
   prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { $('ptext').textContent = t; $('pkey').textContent = k; $('pring').style.width = (prog || 0) * 100 + '%'; } $('dot').classList.toggle('on', !!t); }
   inv(o) { const r = $('inv'); r.innerHTML = ''; let i = 1; this.slots = []; for (const k in INV) if (o[k]) { const b = document.createElement('button'); b.innerHTML = `<kbd>${i}</kbd><span>${INV[k].name}</span><em>${o[k] > 1 ? '×' + o[k] : ''}</em>`; b.title = INV[k].verb; b.onclick = (e) => { e.stopPropagation(); this.onUse(k); b.blur(); }; r.append(b); this.slots.push(k); i++; } }
-  note(t) { const n = $('note'), c = document.createElement('canvas'), h = Math.round(300 + t.length * 1.1); c.width = 640; c.height = h; drawPaper(c.getContext('2d'), 640, h, new Rng(t.length * 131 + t.charCodeAt(3))); n.style.backgroundImage = `url(${c.toDataURL()})`; n.textContent = t; n.hidden = false; clearTimeout(this.nt); this.nt = setTimeout(() => (n.hidden = true), 11000); }
+  note(t) { const n = $('note'), c = document.createElement('canvas'), h = Math.round(300 + t.length * 1.1); c.width = 640; c.height = h; drawPaper(c.getContext('2d'), 640, h, new Rng(t.length * 131 + t.charCodeAt(3))); n.style.backgroundImage = `url(${c.toDataURL()})`; $('notet').textContent = t; n.hidden = false; $('notex').onclick = (e) => { e.stopPropagation(); this.closeNote(); }; }
+  closeNote() { $('note').hidden = true; }
 }
 export { fmt };
