@@ -13,12 +13,13 @@ export class Player {
     Object.assign(this, { w: world, cam, s: surv, a: audio });
     this.pos = V(); this.vel = V(); this.yaw = 0; this.pitch = 0; this.eye = STAND; this.r = 0.28;
     this.ground = true; this.surface = 'concrete'; this.fallTop = 0; this.bob = 0; this.stepAcc = 0; this.tumble = 0; this.roll = 0; this.kick = 0;
-    this.slow = 1; this.held = 0; this.walk = 0; this.eyePos = V(); this.fwd = V(0, 0, -1); this.body = new Body(this);
+    this.slow = 1; this.held = 0; this.out = null; this.asleep = false; this.walk = 0; this.eyePos = V(); this.fwd = V(0, 0, -1); this.body = new Body(this);
   }
   get inPool() { const p = this.w.L.pool; return this.pos.x > p.x0 && this.pos.x < p.x1 && this.pos.z > p.z0 && this.pos.z < p.z1; }
   knock(t = 1.3) { if (this.tumble <= 0) { this.tumble = t; this.tumbleMax = t; this.tumbleDir = Math.random() < 0.5 ? -1 : 1; } }
   update(dt, inp) {
     const s = this.s, w = this.w, p = this.pos;
+    if (this.asleep) inp.lookX = inp.lookY = 0;
     this.yaw -= inp.lookX; this.pitch = clamp(this.pitch - inp.lookY, -1.5, 1.5); inp.lookX = inp.lookY = 0;
     this.tumble = Math.max(0, this.tumble - dt);
     const down = this.tumble > 0, stuck = this.held > 0; this.held = Math.max(0, this.held - dt);
@@ -62,12 +63,12 @@ export class Player {
     if (e) { this.edgeT = (this.edgeT || 0) + dt; if (this.edgeT > 0.2) { this.edgeT = 0; this.pull = { a: p.clone(), b: e, t: 0, T: 0.55 + 0.6 * clamp((s.v.energy - 50) / 50) }; s.raw('energy', 3); this.a.splash(0.5); this.a.grunt(0.3); } } else this.edgeT = 0;
 
     // camera
-    const target = down ? 0.38 : this.prone && !swim ? PRONE : this.crouch && !swim ? CROUCH : STAND; this.eye = damp(this.eye, target, down ? 9 : 8, dt);
+    const target = this.out !== null ? STAND + (0.24 - STAND) * this.out : down ? 0.38 : this.prone && !swim ? PRONE : this.crouch && !swim ? CROUCH : STAND; this.eye = damp(this.eye, target, down ? 9 : 8, dt);
     const spd = Math.hypot(this.vel.x, this.vel.z); this.walk = damp(this.walk, this.ground && this.moving ? spd : 0, 8, dt);
     this.bob += spd * dt * (this.crouch ? 3.4 : this.running ? 2.35 : 2.9);
     const limp = s.limp, b = Math.sin(this.bob * 2) * 0.02 * Math.min(1, this.walk / 2) - (limp * 0.075 * Math.max(0, Math.sin(this.bob)) * Math.min(1, this.walk)), sway = Math.cos(this.bob) * 0.014 * Math.min(1, this.walk / 2);
-    this.kick = damp(this.kick, 0, 7, dt); const tm = down ? Math.sin(Math.min(1, (this.tumbleMax - this.tumble) / this.tumbleMax) * Math.PI) : 0;
-    this.roll = damp(this.roll, -mx * 0.012 + limp * 0.03 * Math.sin(this.bob) + tm * 0.75 * (this.tumbleDir || 1), 8, dt);
+    this.kick = damp(this.kick, 0, 7, dt); const tm = this.out !== null ? this.out : down ? Math.sin(Math.min(1, (this.tumbleMax - this.tumble) / this.tumbleMax) * Math.PI) : 0;
+    this.roll = damp(this.roll, -mx * 0.012 + limp * 0.03 * Math.sin(this.bob) + tm * (this.out !== null ? 1.35 : 0.75) * (this.tumbleDir || 1), 8, dt);
     this.eyePos.set(p.x + cy * sway, p.y + this.eye + (swim ? Math.sin(s.time * 1.6) * 0.03 - 0.05 : b), p.z - sy * sway);
     const c = w.ceilingAt(p.x, p.z, p.y + 0.6); if (this.eyePos.y > c - 0.12) this.eyePos.y = c - 0.12;
     this.cam.position.copy(this.eyePos); if (this.flip && !down) this.flip = 0; const fl = this.flip ? -Math.min(1, (this.tumbleMax - this.tumble) / 0.8) * 6.283 : 0; if (this.headless) { this.hl = (this.hl || 0) + dt; this.cam.position.y -= Math.min(0.24, this.hl * this.hl * 3); this.roll += dt * 7 * Math.max(0, 1 - this.hl * 0.8); this.body.g && (this.body.g.visible = false); } this.cam.rotation.set(this.pitch + this.kick * 0.06 + tm * 0.3 + fl, this.yaw, this.roll, 'YXZ'); this.cam.updateMatrixWorld();
