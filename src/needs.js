@@ -1,10 +1,12 @@
 // What a body does in a building for half an hour: fills, empties, smells, sleeps, falls over railings.
 import * as THREE from 'three';
 import { clamp, dist2, rnd, pickr } from './util.js';
-import { H } from './layout.js';
+import { H, POOL_BOTTOM } from './layout.js';
+import { mats } from './textures.js';
 import { spawnCritter } from './critters.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+let LG = null; const leechGeo = () => LG || (LG = (() => { const g = new THREE.CapsuleGeometry(0.011, 0.055, 6, 12).rotateX(Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), k = 0.55 + 0.6 * Math.max(0, 1 - Math.abs(z - 0.01) / 0.045) + Math.sin(z * 900) * 0.04; p.setX(i, p.getX(i) * k * 1.25); p.setY(i, p.getY(i) * k * 0.7); } g.computeVertexNormals(); return g; })());
 export const Needs = {
   smell(n, why) { this.s.raw('hygiene', n, why); if (n > 4) this.s.say('stink', 'You stink. Things can smell you now.', 40, 'bad'); },
   needs(dt) {
@@ -15,6 +17,7 @@ export const Needs = {
     // the smell brings them
     if (H0 > 35 && (this.bugT = (this.bugT ?? 20) - dt * (H0 / 60)) <= 0) { this.bugT = rnd(24, 46); const near = w.hazards.filter((h) => (h.type === 'mosq' || h.type === 'flies') && !h.gone && dist2(h.x, h.z, P.x, P.z) < 12).length; if (near < 5) { const t = rnd(6.28), x = P.x + Math.cos(t) * 2.4, z = P.z + Math.sin(t) * 2.4; w.addSwarm?.(H0 > 60 && Math.random() < 0.4 ? 'big' : Math.random() < 0.55 ? 'flies' : 'mosq', x, P.y + 1.4, z); s.say('drawn', 'Your smell is drawing insects', 60, 'bad'); } }
     const fly = w.hazards.some((h) => h.type === 'flies' && dist2(h.x, h.z, P.x, P.z) < 1.1 && Math.abs(h.y - P.y) < 2.5); if (fly && !this.maskOn && pl.held <= 0) { const k = 1 + H0 / 40; if (Math.random() < dt * 0.006 * k) { pl.held = 1; pl.kick = 0.5; a.burst({ f: 1500, dur: 0.2, vol: 0.2 }); s.log('A fly goes up your nose', 'bad'); s.raw('mental', 3, 'A fly up your nose'); } else if (Math.random() < dt * 0.0013 * k) { pl.held = 5; pl.kick = 0.9; s.log('A fly goes into your mouth and down your throat. You choke on it.', 'bad'); s.raw('breathe', 22, 'Choking on a fly'); s.raw('mental', 6, 'Swallowing a fly'); this.coughT = 0; this.cough(); } }
+    this.leeches(dt);
     // rubbing along rusty metal
     const T = pl.touch, metal = T && ['metal', 'pipe', 'duct', 'tank'].includes(T.mat); this.rub = clamp((this.rub || 0) + (metal && pl.moving ? dt : -dt * 0.3), 0, 12); if (metal && this.rub > 2.5 && Math.random() < dt * 0.012 * this.rub) { this.rub = 0; if (hudFace(this).shard()) { s.hurt(3, 'metal in the eye'); s.raw('vision', 20, 'Metal in your eye'); s.log('A sliver of rust goes into your eye. It will not stop blinking.', 'bad'); } }
     if (T?.rail && pl.ground && pl.moving && pl.tumble <= 0 && !pl.crouch && Math.random() < dt * (pl.running ? 0.16 : 0.02)) this.topple(T);
@@ -22,6 +25,14 @@ export const Needs = {
     s.raw('hearing', -0.7 * dt); a.muffle?.(clamp((s.v.hearing - 12) / 80)); if (s.v.hearing > 40 && Math.random() < dt * 0.4) a.tone({ f: rnd(5200, 6800), dur: 1.6, vol: 0.02 * s.v.hearing / 60, a: 0.3 });
     if (this.sleepK > 0) { this.sleepK = Math.max(0, this.sleepK - dt * 0.55); const e = document.getElementById('sleep'); if (e) { e.style.opacity = Math.min(1, this.sleepK * 1.6); e.hidden = this.sleepK <= 0; } }
   },
+  // The bottom of the shaft is soft, and it moves.
+  leeches(dt) {
+    const pl = this.pl, s = this.s, P = pl.pos, L = (this.leech ??= []); if (!this.bed) { const p = this.L.pool, m = new THREE.InstancedMesh(leechGeo(), mats.spiderBig, 90), o = new THREE.Object3D(); m.frustumCulled = false; this.bed = m; m.at = Array.from({ length: 90 }, () => [rnd(p.x0 + 0.5, p.x1 - 0.5), rnd(p.z0 + 0.5, p.z1 - 0.5), rnd(6.28), rnd(0.7, 1.5)]); m.userData.keep = true; this.w.group.add(m); m.visible = false; m.o = o; }
+    const deep = P.y < POOL_BOTTOM + 9; this.bed.visible = deep; if (deep) { const o = this.bed.o; this.bed.at.forEach(([x, z, a, k], i) => { o.position.set(x + Math.sin(s.time * 0.4 + i) * 0.12, POOL_BOTTOM + 0.05 + Math.abs(Math.sin(s.time * 0.7 + i * 2)) * 0.05, z + Math.cos(s.time * 0.3 + i) * 0.12); o.rotation.set(Math.sin(s.time * 2 + i) * 0.35, a + Math.sin(s.time + i) * 0.5, 0); o.scale.set(k, k, k * (1 + 0.35 * Math.sin(s.time * 2.2 + i * 1.7))); o.updateMatrix(); this.bed.setMatrixAt(i, o.matrix); }); this.bed.instanceMatrix.needsUpdate = true; }
+    if (P.y < POOL_BOTTOM + 2.6 && L.length < 7 && Math.random() < dt * 0.55) { const m = new THREE.Mesh(leechGeo(), mats.spiderBig), r = Math.random() < 0.6 ? 1 : -1; m.position.set(r * rnd(0.17, 0.27), rnd(-0.25, -0.17), rnd(-0.5, -0.32)); m.rotation.set(rnd(-0.4, 0.4), rnd(6.28), rnd(-0.5, 0.5)); pl.body.arms.add(m); L.push({ m, t: 0 }); s.log(L.length > 1 ? 'Another leech has you' : 'A leech has fastened onto you. Hit to tear it off.', 'bad'); s.raw('mental', 5, 'Leeches'); }
+    for (const l of L) { l.t += dt; const k = 1 + Math.min(1.1, l.t * 0.02); l.m.scale.set(k, k, 1 + Math.sin(l.t * 3) * 0.08); s.raw('blood', 0.28 * dt, 'Leeches'); s.raw('infection', 0.05 * dt, 'Leeches'); } if (L.length && L[0].t > 25) s.say('lee', `${L.length === 1 ? 'A leech is' : L.length + ' leeches are'} still drinking. Hit to tear one off.`, 30, 'bad');
+  },
+  unleech() { const l = this.leech?.pop(); if (!l) return false; l.m.parent.remove(l.m); this.hitT = 0.5; this.pl.body.play('hit', 0.35); this.s.hurt(1.5, 'leeches'); this.s.cut(2.5, 0.05); this.a.burst({ f: 420, dur: 0.12, vol: 0.4 }); this.s.log(this.leech.length ? `It comes off with some skin. ${this.leech.length} left.` : 'It comes off with some skin', 'good'); return true; },
   relieve(what, forced) {
     const s = this.s, pl = this.pl, P = pl.pos, pee = what === 'pee'; if (pee) s.bladder = 0; else s.bowel = 0; if (pl.swim || pl.under) { s.log(pee ? 'You go in the water. Warm, for a moment.' : 'You go in the water. You try not to think about it.'); return; }
     const x = P.x + pl.fwd.x * (forced ? 0.1 : 0.45), z = P.z + pl.fwd.z * (forced ? 0.1 : 0.45), y = this.w.groundAt(x, z, P.y + 0.1, 0.3).y;

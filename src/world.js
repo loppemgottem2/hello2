@@ -468,11 +468,13 @@ export class World {
     const dirAng = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][a.sdir], n = 36;
     const gap = (t) => { const f = (q, w) => Math.abs(Math.atan2(Math.sin(t - q), Math.cos(t - q))) < w; return f(dirAng, 0.17) || f(a.ladder, 0.1); };
     const pt = (t, y) => V(a.cx + Math.cos(t) * (a.R + 0.08), H + y, a.cz + Math.sin(t) * (a.R + 0.08));
+    const f0 = rng.int(0, n), f1 = rng.int(5, 14), fine = (i) => (i - f0 + n) % n < f1; // one stretch was replaced and has not rusted yet
     const fate = Array.from({ length: n }, () => (rng.chance(0.07) ? 'gone' : rng.chance(0.13) ? 'loose' : 'ok'));
     for (let i = 0; i < n; i++) {
       const t0 = (i / n) * 6.28318, t1 = ((i + 1) / n) * 6.28318, tm = (t0 + t1) / 2;
       if (!gap(t0)) { b.tube('paintYellow', pt(t0, 0), pt(t0, 1.05), 0.03, { seg: 8 }); this.post(pt(t0, 0).x, H, pt(t0, 0).z, 0.06, H + 1.1); }
       if (gap(t0) || gap(t1) || gap(tm)) continue;
+      const P0 = i % 9 < 9 && fine(i) ? 'paint' : 'paintYellow';
       if (fate[i] === 'gone') { b.tube('rust', pt(t0, 1.05), pt(t0 + 0.07, 0.72), 0.025, { seg: 7 }); continue; }
       if (fate[i] === 'loose') {
         const g = new THREE.Group(), p0 = pt(t0, 0), p1 = pt(t1, 0), len = p0.distanceTo(p1);
@@ -484,7 +486,7 @@ export class World {
         this.weak.push(w);
         continue;
       }
-      for (const y of [1.05, 0.55]) b.tube('paintYellow', pt(t0, y), pt(t1, y), 0.026, { seg: 7 });
+      for (const y of [1.05, 0.55]) b.tube(P0, pt(t0, y), pt(t1, y), 0.026, { seg: 7 });
       for (const k of [0.33, 0.67]) { const q = pt(t0 + (t1 - t0) * k, 0); this.post(q.x, H, q.z, 0.08, H + 1.08, 'metal', { rail: true }); }
     }
     this.stairs(L.stairs[0], zone);
@@ -600,18 +602,19 @@ export class World {
     for (let a = p.balA; a <= p.len + 0.01; a += 1.9) { b.tube('rust', q(a, 0, H - 0.1), q(a, p.balcony, H - 0.1), 0.06, { seg: 4 }); b.tube('rust', q(a, p.balcony, H - 0.1), q(a, 0.1, H - 1.3), 0.04, { seg: 5 }); }
     b.tube('rust', q(p.balA, p.balcony, H - 0.1), q(p.len, p.balcony, H - 0.1), 0.07, { seg: 4 });
     const rail = (p0, p1, loose) => {
-      const len = p0.distanceTo(p1), n = Math.max(1, Math.round(len / 1.1)), at = (t, y) => p0.clone().lerp(p1, t).setY(H + y);
-      for (let i = 0; i <= n; i++) b.tube('paintYellow', at(i / n, 0), at(i / n, 1.05), 0.03, { seg: 7 });
+      const len = p0.distanceTo(p1), RM = rng.chance(0.4) ? 'paint' : 'paintYellow', n = Math.max(1, Math.round(len / 1.1)), at = (t, y) => p0.clone().lerp(p1, t).setY(H + y);
+      for (let i = 0; i <= n; i++) b.tube(RM, at(i / n, 0), at(i / n, 1.05), 0.03, { seg: 7 });
       for (let i = 0; i < n; i++) {
         const bad = loose && rng.chance(0.2);
-        if (!bad) for (const y of [0.55, 1.05]) b.tube('paintYellow', at(i / n, y), at((i + 1) / n, y), 0.026, { seg: 7 });
+        if (!bad && loose && rng.chance(0.12)) { b.tube('rust', at(i / n, 1.05), at((i + 0.3) / n, 0.66), 0.026, { seg: 7 }); b.tube('rust', at((i + 1) / n, 0.55), at((i + 0.72) / n, 0.2), 0.026, { seg: 7 }); continue; }
+        if (!bad) for (const y of [0.55, 1.05]) b.tube(RM, at(i / n, y), at((i + 1) / n, y), 0.026, { seg: 7 });
         const w = bad ? { kind: 'rail', mesh: null, cols: [], strength: rng.range(0.3, 0.8), load: 0 } : null;
         if (bad) {
           const g = new THREE.Group(), l = len / n, s = at(i / n, 0), dv = p1.clone().sub(p0);
           for (const y of [1.0, 0.52]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, l, 8), mats.dRust); m.rotation.z = Math.PI / 2; m.position.set(l / 2, y, 0); g.add(m); }
           g.position.copy(s); g.rotation.y = -Math.atan2(dv.z, dv.x); this.group.add(g); w.mesh = g; this.weak.push(w);
         }
-        for (const k of [0, 0.33, 0.67]) { const c = at((i + k) / n, 0), e2 = this.post(c.x, H, c.z, 0.08, H + 1.08, 'metal', w ? { weak: w } : undefined); w?.cols.push(e2); }
+        for (const k of [0, 0.33, 0.67]) { const c = at((i + k) / n, 0), e2 = this.post(c.x, H, c.z, 0.08, H + 1.08, 'metal', w ? { weak: w, rail: true } : { rail: true }); w?.cols.push(e2); }
       }
     };
     rail(q(p.balA, p.balcony, H), q(p.len - WT, p.balcony, H), true);
@@ -935,11 +938,11 @@ export class World {
     for (let i = 0; i < n; i++) {
       const x0 = -n * w / 2 + i * w, x1 = x0 + W, m = 'paint';
       f.box(m, x0, 0.05, -0.25, x0 + 0.02, H1, 0.24); f.box(m, x1 - 0.02, 0.05, -0.25, x1, H1, 0.24); f.box(m, x0 + 0.02, H1 - 0.02, -0.25, x1 - 0.02, H1, 0.24); f.box(m, x0 + 0.02, 0.05, -0.25, x1 - 0.02, H1 - 0.02, -0.23); f.box(m, x0 + 0.02, 0.05, -0.23, x1 - 0.02, 0.07, 0.22);
-      if (i !== hide) f.box(m, x0 + 0.02, 1.36, -0.23, x1 - 0.02, 1.38, 0.2);
+      const roomy = i !== hide && rng.chance(0.45); if (i !== hide && !roomy) f.box(m, x0 + 0.02, 1.36, -0.23, x1 - 0.02, 1.38, 0.2);
       const parts = [], add = (cw, ch, x, y, z = 0, d = 0.02) => parts.push(boxUV(cw, ch, d).translate(x + W / 2, y, z)); // louvred door, hung on its left edge
       add(W, 1.28, 0, 0.7); add(W, 0.17, 0, 1.82); add(0.09, 0.395, -W / 2 + 0.045, 1.5375); add(0.09, 0.395, W / 2 - 0.045, 1.5375); for (let k = 0; k < 4; k++) add(W - 0.18, 0.035, 0, 1.39 + k * 0.1, -0.002, 0.014); add(0.03, 0.15, W / 2 - 0.07, 1.02, 0.024, 0.028);
       const door = new THREE.Mesh(mergeGeometries(parts), skin); door.castShadow = door.receiveShadow = true; const cover = new THREE.Group(); cover.add(door); cover.position.copy(f.pt(x0, 0, 0.252)); cover.rotation.y = f.yaw; this.group.add(cover);
-      const c = f.col(x0, 0, -0.26, x1, H1, 0.25, 'duct'), L = { door: cover, yaw: f.yaw, c, area: a, open: false, ang: 0, p: f.pt((x0 + x1) / 2, 1.05, 0.27), shelf: f.pt((x0 + x1) / 2, 1.39, 0.02), low: f.pt((x0 + x1) / 2, 0.08, 0.02), front: f.dir(0, 0, 1) }; c.locker = L; this.lockers.push(L);
+      const c = f.col(x0, 0, -0.26, x1, H1, 0.25, 'duct'), L = { door: cover, yaw: f.yaw, c, area: a, open: false, ang: 0, p: f.pt((x0 + x1) / 2, 1.05, 0.27), shelf: f.pt((x0 + x1) / 2, 1.39, 0.02), low: f.pt((x0 + x1) / 2, 0.08, 0.02), front: f.dir(0, 0, 1), roomy, in: f.pt((x0 + x1) / 2, 0, 0.02) }; c.locker = L; this.lockers.push(L);
       if (i === hide) { L.spot = c.spot = this.addSpot({ type: 'locker', area: a, pos: f.pt((x0 + x1) / 2, 1.42, 0.0), face: f.dir(0, 0, 1), cover, r: 0.4, scale: 0.62 }); } else if (rng.chance(0.14)) { L.open = true; L.ang = 1; cover.rotation.y = f.yaw - 1.9; }
     }
   }

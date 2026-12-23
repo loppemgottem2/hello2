@@ -110,9 +110,10 @@ export class Hud {
   // What actually pushed this bar up this round, biggest first.
   why(s, k) {
     const o = $('why'), rows = []; if (k === 'disease') for (const i of s.ill) if (i.on) { const d = ILL[i.id]; rows.push([`${d.name}, from ${d.from} (${['', 'mild', 'unpleasant', 'serious', 'dangerous', 'deadly'][d.danger]})`, d.danger * 13]); }
+    if (k === 'hygiene') for (const [n, v] of [['Need to pee', s.bladder], ['Need to poop', s.bowel], ['Need to sleep', s.tired]]) rows.push([n, v, 1]);
     for (const [w, q] of [...s.why[k]].sort((a, b) => b[1].d - a[1].d).slice(0, 6)) if (q.d >= 1) rows.push([w + (q.n > 1 ? `, ${q.n === 2 ? 'twice' : q.n + ' times'}` : ''), q.d]);
     const key = JSON.stringify(rows.map(([a, b]) => [a, Math.round(b)])); if (key === this.whyK && o.childNodes.length) return; this.whyK = key; o.textContent = ''; if (!rows.length) { o.textContent = 'Nothing yet.'; return; }
-    for (const [t, d] of rows) { const e = document.createElement('div'), n = document.createElement('span'); e.textContent = t; n.textContent = '+' + Math.round(d); e.append(n); o.append(e); }
+    for (const [t, d, pc] of rows) { const e = document.createElement('div'), n = document.createElement('span'); e.textContent = t; n.textContent = pc ? `${Math.round(d)} of 100` : '+' + Math.round(d); e.append(n); o.append(e); }
   }
   log(t, cls = '') { const l = $('log'), last = l.firstChild; if (last && last.textContent === t && last.age < 3) return; const d = document.createElement('div'); d.textContent = t; d.className = cls; d.age = 0; l.prepend(d); while (l.children.length > 5) l.lastChild.remove(); }
   update(dt, g) {

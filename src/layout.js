@@ -71,13 +71,14 @@ function attempt(rng) {
     const x = flipScan ? p : q, z = flipScan ? q : p;
     if (own[x][z] !== -1) continue;
     let tw = rng.int(2, 4), th = rng.int(2, 3);
-    if (rng.chance(0.18)) { if (rng.chance(0.5)) tw = 1; else th = 1; }
+    if (rng.chance(0.12)) { tw = 5; th = 4; } else if (rng.chance(0.09)) tw = th = 1; // a hall, or hardly more than a cupboard
+    else if (rng.chance(0.18)) { if (rng.chance(0.5)) tw = 1; else th = 1; }
     let run = 1; while (free(x, z, run + 1, 1)) run++;
     if (run - tw === 1) tw = run <= 4 ? run : tw - 1 || 1;
     let w = Math.min(run, tw), h = 1;
     while (h < th && free(x, z, w, h + 1)) h++;
     let run2 = h; while (free(x, z, w, run2 + 1)) run2++;
-    if (run2 - h === 1 && h < 4) h++;
+    if (run2 - h === 1 && h < 4 && !(w === 1 && h === 1)) h++;
     add(x, z, w, h, { kind: 'room' });
   }
 
@@ -213,7 +214,7 @@ function attempt(rng) {
   let k0 = 0, k1 = 0;
   for (const r of rooms) {
     if (r.dbl) { r.kinds = [r.kind, r.kind]; continue; }
-    const thin = Math.min(r.w, r.h) === 1;
+    const thin = Math.min(r.w, r.h) === 1 && Math.max(r.w, r.h) > 1;
     r.kinds = [thin ? 'corridor' : kinds0[k0++ % kinds0.length], thin ? 'corridor' : kinds1[k1++ % kinds1.length]];
   }
 
