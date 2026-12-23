@@ -35,7 +35,10 @@ export class Player {
     let lad = null;
     for (const l of w.ladders) if (Math.hypot(p.x - l.x, p.z - l.z) < 0.62 && p.y > l.y0 - 1.2 && p.y < l.y1 - 0.05) lad = l;
     const toward = lad ? (wx * lad.into.x + wz * lad.into.z) : 0;
-    if (lad && !down && (toward > 0.25 || (this.onLad && Math.abs(toward) > 0.05) || (this.onLad && !this.ground) || (swim && inp.jump))) {
+    if (this.pull) { // up over the edge first, then onto the floor
+      const q = this.pull; q.t = Math.min(1, q.t + dt / q.T); const up = clamp(q.t / 0.7), on = clamp((q.t - 0.45) / 0.55), k = up * up * (3 - 2 * up), m = on * on * (3 - 2 * on);
+      p.set(q.a.x + (q.b.x - q.a.x) * m, q.a.y + (q.b.y - q.a.y) * k, q.a.z + (q.b.z - q.a.z) * m); this.vel.set(0, 0, 0); this.onLad = false; this.fallTop = p.y; if (q.t >= 1) { this.pull = null; this.ground = true; }
+    } else if (lad && !down && (toward > 0.25 || (this.onLad && Math.abs(toward) > 0.05) || (this.onLad && !this.ground) || (swim && inp.jump))) {
       this.onLad = true;
       const top = lad.sub ? 0 : H;
       let v = toward > 0.1 || inp.jump ? 1.5 : toward < -0.1 || this.crouch ? -1.6 : 0;
@@ -54,11 +57,9 @@ export class Player {
       }
       this.integrate(dt);
     }
-    // vault out of the water at an edge
-    if (swim && inp.jump && this.eyePos.y > WATER_Y - 0.15 && !lad) {
-      const L = w.L.pool, m = 1.1, e = p.x - L.x0 < m ? [-1, 0] : L.x1 - p.x < m ? [1, 0] : p.z - L.z0 < m ? [0, -1] : L.z1 - p.z < m ? [0, 1] : null;
-      if (e && s.v.energy < 92) { this.vaultT = (this.vaultT || 0) + dt; if (this.vaultT > 0.55) { if (e[0]) p.x = e[0] < 0 ? L.x0 - 0.35 : L.x1 + 0.35; else p.z = e[1] < 0 ? L.z0 - 0.35 : L.z1 + 0.35; p.y = 0.02; this.vel.set(0, 0, 0); this.vaultT = 0; s.raw('energy', 9); this.a.splash(0.5); this.fallTop = 0; this.eye = 0.6; } } else if (e) s.say('weakpull', 'You are too weak to pull yourself out. Find the ladder.', 8, 'bad');
-    } else this.vaultT = 0;
+    // Swim against any side of the pool and you climb out. No jumping, no ladder.
+    const e = swim && !this.pull && !this.onLad && !down && !stuck && this.eyePos.y > WATER_Y - 0.4 ? this.edge(wx, wz) : null;
+    if (e) { this.edgeT = (this.edgeT || 0) + dt; if (this.edgeT > 0.2) { this.edgeT = 0; this.pull = { a: p.clone(), b: e, t: 0, T: 0.55 + 0.6 * clamp((s.v.energy - 50) / 50) }; s.raw('energy', 3); this.a.splash(0.5); this.a.grunt(0.3); } } else this.edgeT = 0;
 
     // camera
     const target = down ? 0.38 : this.prone && !swim ? PRONE : this.crouch && !swim ? CROUCH : STAND; this.eye = damp(this.eye, target, down ? 9 : 8, dt);
@@ -74,6 +75,15 @@ export class Player {
     // footsteps
     if (this.ground && !swim && this.walk > 0.3) { this.stepAcc += spd * dt; const st = this.running ? 1.25 : this.crouch ? 0.7 : 0.82; if (this.stepAcc > st) { this.stepAcc = 0; this.a.step(this.soft ? 'smooth' : this.wetFeet ? 'water' : this.surface, this.prone ? 0.2 : this.crouch ? 0.35 : this.running ? 1.5 : 1); this.onStep?.(); } }
     this.body.update(dt);
+  }
+  // The dry spot beyond the side being swum against, or null. Something in the way? Then the nearest free spot along that side.
+  edge(wx, wz) {
+    const p = this.pos, w = this.w, L = w.L.pool, l = Math.hypot(wx, wz); if (l < 0.1) return null; let best = null, bk = 0.45;
+    for (const [x, z, d] of [[-1, 0, p.x - L.x0], [1, 0, L.x1 - p.x], [0, -1, p.z - L.z0], [0, 1, L.z1 - p.z]]) { const k = (wx * x + wz * z) / l; if (d < 0.45 && k > bk) { bk = k; best = [x, z]; } } if (!best) return null;
+    const [x, z] = best; for (let i = 0; i < 25; i++) {
+      const o = Math.ceil(i / 2) * 0.2 * (i % 2 ? 1 : -1), q = V(x ? (x < 0 ? L.x0 : L.x1) + x * 0.42 : clamp(p.x + o, L.x0, L.x1), 0.02, z ? (z < 0 ? L.z0 : L.z1) + z * 0.42 : clamp(p.z + o, L.z0, L.z1)), t = q.clone();
+      w.resolve(t, this.r, 0.3, 1.05, false); if (Math.hypot(t.x - q.x, t.z - q.z) > 0.02) continue; const g = w.groundAt(q.x, q.z, 0.3, 0.46); if (g && Math.abs(g.y) < 0.3) { q.y = g.y + 0.01; return q; }
+    } return null;
   }
   swimStep(dt, inp, mx, mz, sp, lad) {
     const s = this.s, p = this.pos, depth = Math.max(0, WATER_Y - this.eyePos.y), tired = clamp((s.v.energy - 40) / 60);
