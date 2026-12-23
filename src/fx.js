@@ -50,6 +50,7 @@ export class Particles {
   puff(p, n, o = {}) { for (let i = 0; i < n; i++) this.add({ x: p.x + rnd(-0.1, 0.1), y: p.y + rnd(-0.1, 0.1), z: p.z + rnd(-0.1, 0.1), vx: rnd(-0.6, 0.6), vy: rnd(-0.2, 0.6), vz: rnd(-0.6, 0.6), drag: 2, life: rnd(0.7, 1.8), s0: 0.15, s1: 0.8, a: 0.5, r: 0.4, gr: 0.36, b: 0.3, ...o }); }
 }
 
+// Specks in the deep pool, below where its own silt ends. Never in the air.
 export class Motes {
   constructor(scene, n = 900) {
     const g = new THREE.BufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random();
@@ -61,7 +62,7 @@ export class Motes {
         void main() { vec3 s = position; vec3 B = vec3(7.0, 4.0, 7.0);
           vec3 q = s * B + vec3(sin(uT * 0.13 + s.y * 40.0), -uT * 0.05 + sin(uT * 0.2 + s.x * 30.0) * 0.3, cos(uT * 0.11 + s.x * 50.0)) * 0.5;
           vec3 p = mod(q - uC + B * 0.5, B) - B * 0.5 + uC; vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float d = -mv.z;
-          gl_PointSize = clamp((0.004 + 0.007 * fract(s.x * 91.0)) * uH / max(d, 0.1), 1.0, 7.0); vA = (torch(p) * 0.55 + dot(uDyn, vec3(0.05)) * uPower) * uK * smoothstep(0.2, 0.7, d); }`,
+          gl_PointSize = clamp((0.004 + 0.007 * fract(s.x * 91.0)) * uH / max(d, 0.1), 1.0, 7.0); vA = (torch(p) * 0.55 + dot(uDyn, vec3(0.05)) * uPower) * uK * smoothstep(0.2, 0.7, d) * smoothstep(-3.0, -3.8, p.y); }`,
       fragmentShader: `varying float vA; uniform vec3 uTint; void main() { gl_FragColor = vec4(uTint, vA * smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5))); }`,
     })); this.pts.frustumCulled = false; this.pts.renderOrder = 6; scene.add(this.pts);
   }
