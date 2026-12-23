@@ -117,11 +117,11 @@ class Game {
   retch() { const p = this.pl, o = p.eyePos, f = p.fwd; for (let i = 0; i < 26; i++) this.fx.add({ x: o.x + f.x * 0.15, y: o.y - 0.1, z: o.z + f.z * 0.15, vx: f.x * rnd(0.8, 1.9) + rnd(-0.3, 0.3), vy: rnd(-0.4, 0.5), vz: f.z * rnd(0.8, 1.9) + rnd(-0.3, 0.3), g: 9, life: 1.4, s0: 0.05, s1: 0.03, a: 0.85, r: 0.42, gr: 0.36, b: 0.14, floor: p.pos.y + 0.01 }); if (!this.dry()) return; const l = Math.hypot(f.x, f.z) || 1; for (let i = 0; i < 3; i++) { const q = { x: p.pos.x + (f.x / l) * rnd(0.45, 0.85) + rnd(-0.15, 0.15), z: p.pos.z + (f.z / l) * rnd(0.45, 0.85) + rnd(-0.15, 0.15) }; this.w.resolve(q, 0.15, p.pos.y + 0.1, p.pos.y + 0.8); const y = this.w.groundAt(q.x, q.z, p.pos.y, 0.2).y; if (Math.abs(y - p.pos.y) < 0.3) this.spill(q.x, y, q.z, rnd(0.4, 0.75), true); } }
   // You do not choose to cough. It comes when there is no air, and worse things come up with it.
   coughing(dt) { const s = this.s, v = s.v.breathe, foul = this.foul || 0; this.foulT = foul ? Math.min(60, (this.foulT || 0) + dt * foul) : Math.max(0, (this.foulT || 0) - dt * 0.25); if (this.coughT > 0) return; const k = (v > 45 ? (v - 45) / 55 : 0) * 0.34 + (this.airBad > 3 ? 0.07 : 0) + (foul ? 0.1 : 0) + (s.has('lung') ? 0.05 : 0); if (k && Math.random() < dt * k) this.cough(); }
-  // Dust hangs in some parts of a room and not in others, and comes and goes. Never over the pool.
+  // The dust of 1.0.0, unchanged, except that there is none over the pool.
   dust(under, dt) {
     const m = this.motes.u, z = this.zone, a = z.air, thick = { dusty: 3.2, pollen: 2.6, smog: 1.8 }[a], R = (this.poolR ??= this.L.rooms.find((r) => r.kind === 'pool')); m.uPool.value.set(R.x0, R.z0, R.x1, R.z1);
-    const want = z.room.kind === 'pool' ? 0 : thick || (a === 'clear' ? 0.75 : 1); // the same strengths as 1.0.0; where it hangs in the room is up to the shader
-    this.dustK = damp(this.dustK || 0, want, 0.7, dt); m.uUnder.value = under ? 1 : 0; m.uK.value = under ? 1.6 : this.dustK; this.motes.pts.visible = under || this.dustK > 0.01;
+    const want = z.room.kind === 'pool' ? 0 : thick || (a === 'clear' ? 0.75 : 1);
+    this.dustK = want; m.uUnder.value = under ? 1 : 0; m.uK.value = under ? 1.6 : this.dustK; this.motes.pts.visible = under || this.dustK > 0.01;
     m.uTint.value.set(...(under ? [0.4, 0.8, 0.7] : a === 'pollen' ? [1, 1, 0.45] : [1, 0.9, 0.72]));
   }
   cough() { const s = this.s, p = this.pl; if (this.coughT > 0 || p.under || s.dead) return; const n = 2 + ((Math.random() * 3) | 0); this.coughT = rnd(2, 5); for (let i = 0; i < n; i++) { const at = i * rnd(0.24, 0.34), v = rnd(0.8, 1.1); audio.burst({ f: 900, q: 0.8, dur: 0.11, vol: 0.34 * v, at, wet: 0.35, sweep: 0.55 }); audio.tone({ f: rnd(150, 185), f2: 95, type: 'sawtooth', dur: 0.12, vol: 0.16 * v, lp: 900, at }); } p.kick = Math.max(p.kick, 0.55); s.raw('breathe', -5); if (!p.body.act && !this.carry) p.body.play('eat', 0.7);
