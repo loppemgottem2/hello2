@@ -277,16 +277,16 @@ export class World {
     return null;
   }
   // Is this box clear of every pipe, duct and machine already built? (Small pipe bundles have no collider, so they are kept in `runs`.)
-  clearBox(x0, y0, z0, x1, y1, z1, m = 0.03) {
+  clearBox(x0, y0, z0, x1, y1, z1, m = 0.03, but = '') {
     const hit = (c) => c.x0 < x1 + m && c.x1 > x0 - m && c.y0 < y1 + m && c.y1 > y0 + m && c.z0 < z1 + m && c.z1 > z0 - m;
-    for (const c of this.near((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 0.3)) if (!c.wall && c.mat !== 'concrete' && hit(c)) return false;
+    for (const c of this.near((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 0.3)) if (!c.wall && c.mat !== 'concrete' && c.mat !== but && hit(c)) return false;
     return !this.runs.some(hit);
   }
   // Height of the ceiling above a spot, from the floor of its area. The main hall is open to the roof in the middle.
   topAt(a, x, z) { const r = a.room, open = r.kind === 'pool' ? !a.level : r.kind === 'atrium' && !a.level && dist2(x, z, this.L.atrium.cx, this.L.atrium.cz) < this.L.atrium.R + 0.4; return open ? TOP : a.level ? TOP - a.y : CEIL; }
   // A pipe that goes up to the ceiling where the way is clear, and is a capped stump where it is not.
   riser(a, mat, p, y0, r) {
-    const top = this.topAt(a, p.x, p.z), ok = top < 5 && this.clearBox(p.x - r, a.y + y0 + 0.05, p.z - r, p.x + r, a.y + top - 0.02, p.z + r), y1 = ok ? top : y0 + 0.35; this.runs.push({ x0: p.x - r, x1: p.x + r, y0: a.y + y0, y1: a.y + y1, z0: p.z - r, z1: p.z + r });
+    const top = this.topAt(a, p.x, p.z), ok = top < 5 && this.clearBox(p.x - r, a.y + y0 + 0.05, p.z - r, p.x + r, a.y + top - 0.02, p.z + r, 0.1), y1 = ok ? top : y0 + 0.35; this.runs.push({ x0: p.x - r, x1: p.x + r, y0: a.y + y0, y1: a.y + y1, z0: p.z - r, z1: p.z + r });
     this.b.tube(mat, V(p.x, a.y + y0, p.z), V(p.x, a.y + y1, p.z), r); if (ok) this.b.torus('rust', V(p.x, a.y + y1 - 0.02, p.z), UP, r + 0.02, 0.025, 14); else this.flange(V(p.x, a.y + y1 - 0.03, p.z), UP, r);
   }
   freeSpot(a, r = 0.4, { mark = true, tries = 40, allowReserved = false, door = 0 } = {}) {
@@ -614,7 +614,7 @@ export class World {
     const A = q(p.balA, 0, 0), Z = q(p.len, p.balcony, 0), x0 = Math.min(A.x, Z.x), x1 = Math.max(A.x, Z.x), z0 = Math.min(A.z, Z.z), z1 = Math.max(A.z, Z.z);
     b.box('grate', x0, H - 0.05, z0, x1, H, z1, 'NSEW');
     this.col(x0, H - 0.15, z0, x1, H, z1, 'metal');
-    for (let a = p.balA; a <= p.len + 0.01; a += 1.9) { b.tube('rust', q(a, 0, H - 0.1), q(a, p.balcony, H - 0.1), 0.06, { seg: 4 }); b.tube('rust', q(a, p.balcony, H - 0.1), q(a, 0.1, H - 1.3), 0.04, { seg: 5 }); }
+    for (let a = p.balA; a <= p.len + 0.01; a += 1.9) { const A = q(a, 0, 0), Z = q(a, p.balcony, 0); this.runs.push({ x0: Math.min(A.x, Z.x) - 0.06, x1: Math.max(A.x, Z.x) + 0.06, y0: H - 1.36, y1: H - 0.04, z0: Math.min(A.z, Z.z) - 0.06, z1: Math.max(A.z, Z.z) + 0.06 }); b.tube('rust', q(a, 0, H - 0.1), q(a, p.balcony, H - 0.1), 0.06, { seg: 4 }); b.tube('rust', q(a, p.balcony, H - 0.1), q(a, 0.1, H - 1.3), 0.04, { seg: 5 }); }
     b.tube('rust', q(p.balA, p.balcony, H - 0.1), q(p.len, p.balcony, H - 0.1), 0.07, { seg: 4 });
     const rail = (p0, p1, loose) => {
       const len = p0.distanceTo(p1), RM = rng.chance(0.4) ? 'paint' : 'paintYellow', n = Math.max(1, Math.round(len / 1.1)), at = (t, y) => p0.clone().lerp(p1, t).setY(H + y);
@@ -717,14 +717,18 @@ export class World {
         area.tallBlock = area.tallBlock || new Set(); area.wallUsed = area.wallUsed || [];
         // big overhead pipe
         const pBig = ['pump', 'boiler', 'sewage', 'atrium', 'pool', 'corridor', 'vents'].includes(area.kind) ? 0.75 : 0.4;
-        if (big < 2 && rng.chance(pBig) && len > 3) {
+        if (big < 2 && rng.chance(pBig) && len > 3 && !area.duct?.some((q) => q < 2 !== s < 2)) {
           const rad = rng.range(0.32, 0.46), y = Math.min(rng.range(2.95, 3.4), top - area.y - rad - 0.15);
           this.bigPipe(area, wp(0, rad + 0.28, y), wp(len, rad + 0.28, y), rad, out, !spawnRoom && rng.chance(0.26), rng.pick(['pipe', 'rust', 'rust', 'paintRed', 'pipeOld']));
           if (!spawnRoom && len > 3 && top - area.y - y - rad > 0.4 && rng.chance(0.3)) { const c = this.cols.at(-1); if (c.pipe && !c.spot) { const q = rng.range(0.7, len - 0.7); c.spot = this.addSpot({ type: 'nook', area, pos: wp(q, rad + 0.2, y + rad + 0.17), face: out.clone().multiplyScalar(0.75).add(V(0, -0.66, 0)).normalize(), r: 0.55, scale: 0.8, high: true }); } }
           for (let a = 0.8; a < len; a += 2.8) { const A = wp(a, 0.1, y + rad + 0.1), Z = wp(a, rad * 2 + 0.4, y + rad + 0.1); b.tube('rust', A, Z, 0.03, { seg: 4 }); this.runs.push({ x0: Math.min(A.x, Z.x) - 0.03, x1: Math.max(A.x, Z.x) + 0.03, y0: A.y - 0.03, y1: A.y + 0.03, z0: Math.min(A.z, Z.z) - 0.03, z1: Math.max(A.z, Z.z) + 0.03 }); }
           big++; area.tallBlock.add(s);
-        } else if (rng.chance(0.4) && !corridor && len > 3) { // square ventilation duct
+        } else if (rng.chance(0.4) && !corridor && len > 3 && (() => { const A = wp(0, 0.2, 3.1), Z = wp(len, 0.8, 3.6); return this.clearBox(Math.min(A.x, Z.x), A.y, Math.min(A.z, Z.z), Math.max(A.x, Z.x), Z.y, Math.max(A.z, Z.z), 0.03, 'duct'); })()) { // square ventilation duct, never through a pipe; two of them may meet in a corner
+          (area.duct ??= []).push(s);
           const y = 3.1, w = 0.6, A = wp(0, 0.2, y), Z = wp(len, 0.2 + w, y + 0.5);
+          for (let a = 1.2; a < len; a += 1.6) { const m = wp(a, 0.5, 0), top = this.topAt(area, m.x, m.z); // hung from the ceiling, or stayed to the wall where the room is tall
+            if (top < 5) for (const c of [0.24, 0.76]) { const q = wp(a, c, 0); b.tube('rust', wp(a, c, y + 0.52), wp(a, c, top), 0.014, { seg: 5 }); this.runs.push({ x0: q.x - 0.014, x1: q.x + 0.014, y0: q.y + y + 0.52, y1: q.y + top, z0: q.z - 0.014, z1: q.z + 0.014 }); }
+            else { b.tube('rust', wp(a, WT, y - 0.03), wp(a, 0.83, y - 0.03), 0.02, { seg: 6 }); b.tube('rust', wp(a, WT, y + 1.15), wp(a, 0.8, y + 0.52), 0.014, { seg: 5 }); } }
           b.box('paint', Math.min(A.x, Z.x), A.y, Math.min(A.z, Z.z), Math.max(A.x, Z.x), Z.y, Math.max(A.z, Z.z));
           this.col(Math.min(A.x, Z.x), A.y, Math.min(A.z, Z.z), Math.max(A.x, Z.x), Z.y, Math.max(A.z, Z.z), 'duct', { noFloor: true });
           if (!spawnRoom && rng.chance(0.4)) { const q = rng.pick([0.7, len - 0.7]); this.cols.at(-1).spot = this.addSpot({ type: 'nook', area, pos: wp(q, 0.46, y + 0.71), face: out.clone().multiplyScalar(0.75).add(V(0, -0.66, 0)).normalize(), r: 0.6, scale: 0.85, high: true }); }
@@ -733,7 +737,7 @@ export class World {
         }
         // bundle of small pipes, some dropping to the floor
         if (rng.chance(0.75)) {
-          const cnt = rng.int(2, 5), y0 = rng.range(2.5, 2.7), m = rng.pick(['pipe', 'rust', 'paintRed']);
+          const cnt = rng.int(2, 5), y0 = Math.min(rng.range(2.5, 2.7), 3.12 - cnt * 0.12), m = rng.pick(['pipe', 'rust', 'paintRed']);
           { const A = wp(0, 0.14, y0 - 0.05), Z = wp(len, 0.26, y0 + cnt * 0.12 - 0.07); this.runs.push({ x0: Math.min(A.x, Z.x), x1: Math.max(A.x, Z.x), y0: A.y, y1: Z.y, z0: Math.min(A.z, Z.z), z1: Math.max(A.z, Z.z) }); }
           for (let i = 0; i < cnt; i++) b.tube(i === 1 ? m : 'rust', wp(0, 0.2, y0 + i * 0.12), wp(len, 0.2, y0 + i * 0.12), rng.range(0.025, 0.05), { seg: 8 });
           for (let i = 0; i < 2; i++) {
@@ -757,8 +761,9 @@ export class World {
         if (vents < 2 && !spawnRoom && rng.chance(0.135)) vents++;
       }
       // pipe across the room
-      if (!corridor && rng.chance(0.5) && r.kind !== 'atrium' && r.kind !== 'pool') {
-        const alongX = rng.chance(0.5), rad = rng.range(0.2, 0.36), y = top - rad - 0.28;
+      const dX = area.duct?.some((q) => q < 2), dZ = area.duct?.some((q) => q > 1); // it runs alongside a square duct, never into one
+      if (!corridor && rng.chance(0.5) && r.kind !== 'atrium' && r.kind !== 'pool' && !(dX && dZ)) {
+        const alongX = dX ? false : dZ ? true : rng.chance(0.5), rad = rng.range(0.2, 0.36), y = top - rad - 0.28;
         if (alongX) { const z = rng.range(r.z0 + 1.6, r.z1 - 1.6); this.bigPipe(area, V(r.x0, y, z), V(r.x1, y, z), rad, V(0, 0, rng.sign()), !spawnRoom && rad > 0.29 && rng.chance(0.22), rng.pick(['rust', 'pipe'])); } else { const x = rng.range(r.x0 + 1.6, r.x1 - 1.6); this.bigPipe(area, V(x, y, r.z0), V(x, y, r.z1), rad, V(rng.sign(), 0, 0), !spawnRoom && rad > 0.29 && rng.chance(0.22), rng.pick(['rust', 'pipe'])); }
       }
       // the vent boxes, once every pipe of this room is up
@@ -1084,11 +1089,11 @@ export class World {
     const lamp = (zone, x, y, z, col, I, on, flick) => {
       const r = zone.room, top = y; if (!r.dbl) { // under the beam, not in it; beside a pipe, not in it; never in a hole
         const hs = [...(zone.level ? [] : [...this.floorHoles.values()].filter((h) => h.area.room === r).map((h) => ({ x0: h.x0 - 0.35, x1: h.x1 + 0.35, z0: h.z0 - 0.35, z1: h.z1 + 0.35 }))), ...[...this.ceilHoles.values()].filter((h) => h.area.zone === zone)];
-        const fit = (X, Z) => { const u = (X - r.x0) / C, i = Math.round(u), beam = i > 0 && i < r.w && Math.abs(u - i) * C < 0.24; const xx = beam ? r.x0 + i * C : X, yy = beam ? top - 0.2 : top; return xx > r.x0 + 0.5 && xx < r.x1 - 0.5 && Z > r.z0 + 0.5 && Z < r.z1 - 0.5 && !hs.some((h) => xx > h.x0 - 0.35 && xx < h.x1 + 0.35 && Z > h.z0 - 0.35 && Z < h.z1 + 0.35) && this.clearBox(xx - 0.26, yy - 0.38, Z - 0.26, xx + 0.26, yy - 0.01, Z + 0.26, 0) ? [xx, yy, Z] : null; };
+        const fit = (X, Z) => { const u = (X - r.x0) / C, i = Math.round(u), beam = i > 0 && i < r.w && Math.abs(u - i) * C < 0.24; const xx = beam ? r.x0 + i * C : X, yy = beam ? top - 0.2 : top; return xx > r.x0 + 0.5 && xx < r.x1 - 0.5 && Z > r.z0 + 0.5 && Z < r.z1 - 0.5 && !hs.some((h) => xx > h.x0 - 0.35 && xx < h.x1 + 0.35 && Z > h.z0 - 0.35 && Z < h.z1 + 0.35) && this.clearBox(xx - 0.26, yy - 0.38, Z - 0.26, xx + 0.26, yy - 0.04, Z + 0.26, 0.02) ? [xx, yy, Z] : null; };
         let q = null; for (let k = 0; k < 160 && !q; k++) { const t = k * 2.4, d = k * 0.025; q = fit(x + Math.cos(t) * d, z + Math.sin(t) * d); } if (q) [x, y, z] = q;
       }
       b.zone = zone.key;
-      b.tube('rust', V(x, y - 0.1, z), V(x, y, z), 0.13, { seg: 12, caps: true });
+      b.tube('rust', V(x, y - 0.1, z), V(x, y, z), 0.13, { seg: 12, caps: true }); if (r.kind === 'atrium' && y > CEIL + 1) b.tube('rust', V(x, y - 0.01, z), V(x, TOP - 0.4, z), 0.035, { seg: 8 }); // up to the truss above it
       b.tube(on && !flick ? (col === red ? 'lampRed' : col === warm ? 'lampOn' : 'lampOnG') : 'lampOff', V(x, y - 0.28, z), V(x, y - 0.1, z), 0.07, { seg: 10, caps: true });
       for (let i = 0; i < 4; i++) { const t = (i / 4) * 6.28; b.tube('rust', V(x + Math.cos(t) * 0.1, y - 0.1, z + Math.sin(t) * 0.1), V(x + Math.cos(t) * 0.09, y - 0.32, z + Math.sin(t) * 0.09), 0.007, { seg: 4 }); }
       b.torus('rust', V(x, y - 0.32, z), UP, 0.09, 0.008, 12); b.torus('rust', V(x, y - 0.2, z), UP, 0.1, 0.008, 12);

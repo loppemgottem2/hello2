@@ -14,6 +14,7 @@ const props = ['vent', 'bigPipe', ...Object.getOwnPropertyNames(World.prototype)
 for (const k of props) wrap(World.prototype, k, function (f, a) { const old = owner; owner = { k, id: ++id, area: a[0] }; const r = f.apply(this, a); owner = old; return r; });
 wrap(World.prototype, 'lighting', function (f, a) { owner = { k: 'lamp', id: 0 }; const r = f.apply(this, a); owner = null; return r; });
 window.audit = (seed) => {
+  let N2 = 0;
   prims = []; const L = generate(seed), w = new World(new THREE.Scene(), L), bad = [], say = (what, e, o) => bad.push([what, e.x0, e.y0, e.z0, o].map((v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
   const hit = (a, b, m) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > m && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > m && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > m;
   const own = new Map(); for (const e of prims) if (e.owner && e.owner.id) (own.get(e.owner.id) || own.set(e.owner.id, []).get(e.owner.id)).push(e);
@@ -30,8 +31,14 @@ window.audit = (seed) => {
     for (const e of es) { if (Math.min(e.x1 - e.x0, 9) < 0.03 && e.y1 - e.y0 < 0.1) continue;
       for (const p of pipes) if (p.owner?.id !== n && hit(e, p, 0.05) && once(n + o.k + (p.owner?.k || 'pipes'))) say(o.k + ' inside ' + (p.owner?.k || 'wall pipes or duct'), e, p.mat + ' ' + p.y0.toFixed(2)); }
     for (const [m, fs] of own) if (m > n && fs[0].owner.k !== 'bigPipe') for (const e of es) for (const q of fs) if (hit(e, q, 0.04) && once(n + '/' + m)) say(o.k + ' inside ' + fs[0].owner.k, e); }
+  // square wall ducts: clear of pipes, and held by something above them or fixed to the wall
+  for (const d of prims) if (!d.owner && d.k === 'box' && d.mat === 'paint' && Math.abs(d.y1 - d.y0 - 0.5) < 0.01 && Math.max(d.x1 - d.x0, d.z1 - d.z0) > 3) { N2++;
+    for (const p of pipes) if (p !== d && p.mat !== 'paint' && p.k === 'tube' && Math.max(p.x1 - p.x0, p.z1 - p.z0) > 1 && hit(d, p, 0.02) && once('d' + d.x0 + d.z0)) say('duct inside pipe', d, p.mat + ' ' + p.y0.toFixed(2));
+    if (!prims.some((p) => p.k === 'tube' && p.y1 > d.y1 + 0.4 && p.y0 < d.y1 + 0.05 && p.y0 > d.y0 && hit(d, { ...p, y0: p.y0 - 0.05 }, 0.001))) say('duct held by nothing', d); }
+  // every lamp has a ceiling, a beam or a stem right above it
+  for (const e of prims) if (e.owner?.k === 'lamp' && /^lampO|^lampR/.test(e.mat)) { const x = (e.x0 + e.x1) / 2, z = (e.z0 + e.z1) / 2, y = e.y1 + 0.1; if ([CEIL, TOP].some((t) => Math.abs(y - t) < 0.02)) continue; const over = (y) => prims.find((p) => p.y0 < y + 0.02 && p.y1 > y + 0.02 && p.x0 < x + 0.05 && p.x1 > x - 0.05 && p.z0 < z + 0.05 && p.z1 > z - 0.05), a = over(y), c = a && (a.y1 - a.y0 < 0.2 && a.k === 'tube' ? over(a.y1) : a); if (!c) say('lamp hangs on nothing', e); }
   for (const e of prims) if (e.owner?.k === 'lamp' && /^lampO|^lampR/.test(e.mat)) { const x = (e.x0 + e.x1) / 2, z = (e.z0 + e.z1) / 2; for (const p of prims) if (p.owner?.k !== 'lamp' && p.k !== 'torus' && p.mat !== 'dark' && hit(e, p, 0.02) && once('l' + x + z)) say('lamp inside ' + (p.owner?.k || p.k + ' ' + p.mat), e); for (const h of [...w.floorHoles.values(), ...w.ceilHoles.values()]) { const lv = w.ceilHoles.get([...w.ceilHoles].find(([, v]) => v === h)?.[0]) === h ? (h.area.level ? TOP : CEIL) : CEIL; if (Math.abs(e.y1 + 0.1 - lv) < 0.3 && x > h.x0 - 0.1 && x < h.x1 + 0.1 && z > h.z0 - 0.1 && z < h.z1 + 0.1) say('lamp hangs from a hole', e); } }
-  const n = {}; for (const [, es] of own) n[es[0].owner.k] = (n[es[0].owner.k] || 0) + 1; return { bad, n };
+  const n = { duct: N2 }; for (const [, es] of own) n[es[0].owner.k] = (n[es[0].owner.k] || 0) + 1; return { bad, n };
 };
 buildMaterials(1); window.ready = true;`;
 const js = (await build({ stdin: { contents: entry, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife', logLevel: 'error' })).outputFiles[0].text;
