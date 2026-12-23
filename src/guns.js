@@ -29,7 +29,7 @@ Object.assign(MAKE, {
 });
 
 // How much of a shot each material eats, before thickness.
-const HARD = { wood: 0.22, lino: 0.9, duct: 0.22, metal: 0.5, pipe: 0.6, tank: 0.75, glass: 0.03, flesh: 0.1, concrete: 0.85 }, METALS = ['metal', 'pipe', 'duct', 'tank'];
+const HARD = { cloth: 0.12, wood: 0.22, lino: 0.9, duct: 0.22, metal: 0.5, pipe: 0.6, tank: 0.75, glass: 0.03, flesh: 0.1, concrete: 0.85 }, METALS = ['metal', 'pipe', 'duct', 'tank'];
 class Marks { // bullet holes and tears: two instanced sets, oldest reused
   constructor(w, mat, n) { this.n = n; this.k = 0; this.im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, n); this.im.count = 0; this.im.frustumCulled = false; this.im.renderOrder = 2; w.group.add(this.im); }
   put(p, n, s, sy = s) { Q.setFromRotationMatrix(M4.lookAt(n, V(), Math.abs(n.y) > 0.9 ? V(1, 0, 0) : UP)); Q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), rnd(6.28))); this.im.setMatrixAt(this.k % this.n, M4.compose(V(p.x, p.y, p.z).addScaledVector(n, 0.006 + (this.k % 7) * 0.0004), Q, S.set(s, sy, 1))); this.k++; this.im.count = Math.min(this.n, this.k); this.im.instanceMatrix.needsUpdate = true; }
