@@ -66,7 +66,7 @@ h2{font-size:clamp(36px,6vw,64px);line-height:1;margin:0;color:#c9662c}h3{margin
 @media (max-width:385px) and (orientation:portrait){.touch #life{transform:scale(.37)}.touch #top{font-size:12px;gap:5px}}
 @media (max-width:780px) and (orientation:landscape){.touch #inv{left:44%;max-width:42vw}}
 .touch #recs.keys{display:grid}
-@media (orientation:landscape){.touch #info{position:absolute;right:250px;top:52px;max-height:calc((100vh - 70px)/.8);overflow:auto;background:rgba(14,11,9,.96)}}
+@media (orientation:landscape){.touch #info{position:absolute;right:250px;top:78px;max-height:calc((100vh - 86px)/.8);overflow:auto;background:rgba(14,11,9,.96)}}
 .touch:has(#info:not([hidden])) #inv{visibility:hidden}
 #ver{padding:9px 16px;border:1px solid #6d5a48;border-radius:4px}#ver:hover,#ver[aria-expanded=true]{border-color:var(--ink)}#ver::after{content:"";display:inline-block;margin-left:.6em;border:.3em solid transparent;border-top-color:currentColor;border-bottom:0;vertical-align:.15em}#ver[aria-expanded=true]::after{transform:rotate(180deg)}#vers{display:grid;gap:10px;justify-items:center}#vers[hidden]{display:none}#vers button{min-width:7.5em}#vers small{display:block;font-size:.72em;opacity:.7}
-@media (max-width:690px) and (orientation:landscape){.touch #life{transform:scale(.5)}.touch #right{transform:scale(.64)}.touch #info{right:315px;max-height:calc((100vh - 70px)/.64);font-size:17px}}
+@media (max-width:690px) and (orientation:landscape){.touch #life{transform:scale(.5)}.touch #right{transform:scale(.64)}.touch #info{right:315px;max-height:calc((100vh - 74px)/.64);font-size:17px}}
