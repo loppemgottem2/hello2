@@ -76,7 +76,8 @@ class BloodBar {
     const old = this.lv; this.lv = damp(this.lv, hp / 100, 5, dt); this.film = Math.max(this.lv, this.film - dt * 0.035); if (this.lv > old + 0.0005) this.film = Math.max(this.film, this.lv);
     if (Math.abs(jolt) > 0.03) for (let i = 0; i < ROWS; i++) this.vh[i] += jolt * (60 + 50 * Math.sin(i * 0.7 + this.phase * 9));
     this.vs += (-(this.slope - tilt * 1.5) * 60 - this.vs * 2.2 + sway * 26 + jolt * 34) * dt; this.slope += this.vs * dt; this.slope = clamp(this.slope, -1.6, 1.6);
-    for (let i = 0; i < ROWS; i++) { const l = this.h[i - 1] ?? this.h[i], r = this.h[i + 1] ?? this.h[i]; this.vh[i] += ((l + r - 2 * this.h[i]) * 260 - this.h[i] * 34 - this.vh[i] * 2.3 + rnd(-3, 3)) * dt; } for (let i = 0; i < ROWS; i++) this.h[i] = clamp(this.h[i] + this.vh[i] * dt, -26, 26);
+    // small even steps: with uneven frames one big step made the edge of the blood spike wildly
+    for (let s = Math.ceil(dt / 0.009), q = dt / s; s > 0; s--) { for (let i = 0; i < ROWS; i++) { const l = this.h[i - 1] ?? this.h[i], r = this.h[i + 1] ?? this.h[i]; this.vh[i] += ((l + r - 2 * this.h[i]) * 260 - this.h[i] * 34 - this.vh[i] * 2.3 + rnd(-3, 3)) * q; } for (let i = 0; i < ROWS; i++) this.h[i] = clamp(this.h[i] + this.vh[i] * q, -26, 26); }
     const X0 = 6, X1 = W - 8, fx = X0 + (X1 - X0) * this.lv;
     while (this.leak >= 1 && this.drops.length < 60) { this.leak--; const x = clamp(fx + rnd(-46, 10), X0 + 8, X1 - 8); this.drops.push({ x, y: BH + 1, r: 0.4, R: rnd(1.8, 4.2), v: 0, hang: rnd(0.15, 0.9), y0: BH }); }
     this.leak = Math.min(this.leak, 14);
@@ -96,8 +97,7 @@ class BloodBar {
       c.beginPath(); c.moveTo(X0 - 30, Y0 - 4); for (let i = 0; i < ROWS; i++) { const y = lerp(Y0 - 1, Y1 + 1, i / (ROWS - 1)); c.lineTo(edge(i), y); } c.lineTo(X0 - 30, Y1 + 4); c.closePath(); const g = c.createLinearGradient(0, Y0, 0, Y1); g.addColorStop(0, '#5d0303'); g.addColorStop(0.16, '#a80c09'); g.addColorStop(0.42, '#8c0706'); g.addColorStop(0.8, '#560303'); g.addColorStop(1, '#2b0101'); c.fillStyle = g; c.fill(); c.save(); c.clip();
       const t = this.phase; for (let k = 0; k < 4; k++) { c.strokeStyle = `rgba(${k & 1 ? '190,24,16' : '40,0,0'},.16)`; c.lineWidth = 7; c.beginPath(); for (let x = X0; x <= fx + 20; x += 9) c.lineTo(x, Y0 + 9 + k * 12 + Math.sin(x * 0.034 + t * 0.7 + k * 2) * 6 + Math.sin(x * 0.081 - t * 0.9 + k) * 3); c.stroke(); }
       for (const q of this.bub) { const x = X0 + q.x * (X1 - X0) + Math.sin(q.w) * 1.8, y = Y0 + q.y * (Y1 - Y0); if (x > fx + 10) continue; const z = q.r * 32 / 15; c.drawImage(bubbleImg(), x - z / 2, y - z / 2, z, z); c.fillStyle = 'rgba(255,225,215,.8)'; c.beginPath(); c.arc(x - q.r * 0.35, y - q.r * 0.4, q.r * 0.2, 0, 7); c.fill(); }
-      c.restore(); // a dark line where the blood meets the glass
-      c.lineWidth = 1.6; c.strokeStyle = 'rgba(120,14,10,.55)'; c.beginPath(); for (let i = 0; i < ROWS; i++) c.lineTo(edge(i) - 1, lerp(Y0 - 1, Y1 + 1, i / (ROWS - 1))); c.stroke();
+      c.restore();
     }
     const gl = c.createLinearGradient(0, Y0, 0, Y1); gl.addColorStop(0, 'rgba(255,255,255,.05)'); gl.addColorStop(0.1, 'rgba(255,240,230,.34)'); gl.addColorStop(0.24, 'rgba(255,240,230,.05)'); gl.addColorStop(0.85, 'rgba(255,255,255,0)'); gl.addColorStop(1, 'rgba(255,220,200,.14)'); c.fillStyle = gl; c.fillRect(X0, Y0, X1 - X0, Y1 - Y0); c.restore();
     shape(1); c.lineWidth = 3.4; c.strokeStyle = '#1b1512'; c.stroke(); shape(1); c.lineWidth = 1.5; const m = c.createLinearGradient(0, 0, W, BH); m.addColorStop(0, '#8a6a50'); m.addColorStop(0.35, '#4a3222'); m.addColorStop(0.6, '#93725a'); m.addColorStop(1, '#3d2a1e'); c.strokeStyle = m; c.stroke();
