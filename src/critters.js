@@ -145,6 +145,7 @@ export function release(c, g, v = 0.6) { const { pl, w } = g; c.held = false; c.
 // Pick a live one up. Rats squeal; the wrong spider makes you pay.
 export function grab(c, g) {
   const { s, a, pl, w } = g; if (g.carry) g.letGo(0.3); w.group.remove(c.m); c.held = true; c.mad = false; c.flee = 0; c.climb = 0; c.air = c.th = c.web = null; c.m = model(c); nearify(c.m); g.carry = c; pl.carrying = true; pl.body.L.hand.add(c.m); c.m.rotation.set(0, 0, 0); c.m.position.set(0, 0.03, -0.06); pl.body.play('grab', 0.4); c.bite = rnd(4, 9);
+  if (c.type === 'tarantula' && c.tint === 'red') g.rare?.('redtar');
   if (c.type === 'rat') { a.squeak(c, 0.3, c.fat ? 0.75 : 1); s.add('mental', -12); s.log(c.fat ? 'You pick up the fat rat. It is warm and heavy.' : 'You pick up the mouse. It squeaks, and you feel a little less alone.', 'good'); } else s.log(c.friend ? `The ${called(c)} settles in your palm` : `You close your hand around the ${called(c)}`);
 }
 // What is in the hand goes on living there.
