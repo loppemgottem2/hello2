@@ -336,4 +336,4 @@ function frame(now) {
   // hold the frame rate by trading resolution
   if (mode === 'play' && !Q.has('lowres')) { if (raw > 0.024 && raw < 0.3) { slowF++; fast = 0; } else if (raw < 0.0175) { fast++; slowF = Math.max(0, slowF - 0.5); } if (slowF > 45 && scale > 0.5) { scale = Math.max(0.5, scale - 0.12); slowF = 0; resize(); } if (fast > 900 && scale < 1) { scale = Math.min(1, scale + 0.1); fast = 0; resize(); } }
 }
-requestAnimationFrame(frame); setGfx(gfx); show('menu'); window.__dbg = { get g() { return g; }, input, post, cam, renderer, begin, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { input.poll(dt); g.update(dt); } }, draw() { post.render(g.scene, cam); }, end, THREE, get hud() { return hud; }, t: { tearWeb, grab, critters, updateHazards, ILL, mount, trip } };
+requestAnimationFrame(frame); setGfx(gfx); show('menu'); window.__dbg = { get g() { return g; }, input, post, cam, renderer, begin, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { input.poll(dt); g.update(dt); } }, draw() { post.render(g.scene, cam); }, end, pause, THREE, get hud() { return hud; }, t: { tearWeb, grab, critters, updateHazards, ILL, mount, trip } };

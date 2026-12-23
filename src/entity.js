@@ -4,7 +4,7 @@ import { U } from './textures.js';
 import { torchU } from './fx.js';
 import { H } from './layout.js';
 import { clamp, damp, rnd } from './util.js';
-import { Walker } from './nav.js';
+import { Walker, Nav } from './nav.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -75,7 +75,7 @@ export class Entity {
   }
   // Out of sight but close: used when time runs out.
   place(p) {
-    for (let i = 0; i < 60; i++) { const a = rnd(6.28), d = rnd(5, 9), x = p.pos.x + Math.cos(a) * d, z = p.pos.z + Math.sin(a) * d, g = this.w.groundAt(x, z, p.pos.y + 0.5); if (Math.abs(g.y - p.pos.y) > 0.6) continue; const q = V(x, g.y, z), h = q.clone(); this.w.resolve(h, 0.35, g.y + 0.3, g.y + 1.6); if (h.distanceTo(q) > 0.05) continue; if (V(Math.cos(a), 0, Math.sin(a)).dot(p.fwd) > 0.3 && i < 40) continue; this.pos.copy(q); return; }
+    for (let i = 0; i < 60; i++) { const a = rnd(6.28), d = rnd(5, 9), x = p.pos.x + Math.cos(a) * d, z = p.pos.z + Math.sin(a) * d, g = this.w.groundAt(x, z, p.pos.y + 0.5); if (Math.abs(g.y - p.pos.y) > 0.6) continue; const q = V(x, g.y, z), h = q.clone(); this.w.resolve(h, 0.35, g.y + 0.3, g.y + 1.6); if (h.distanceTo(q) > 0.05) continue; if (V(Math.cos(a), 0, Math.sin(a)).dot(p.fwd) > 0.3 && i < 40) continue; if (i < 45) { const w = (this.w.nav ??= new Nav(this.w)).path(q, p.pos, 900); if (!w?.full || w.length > 34) continue; } this.pos.copy(q); return; }
     const s = this.w.areas.find((a) => Math.abs(a.y - p.pos.y) < 1 && !a.room.dbl); this.pos.set(s ? s.room.cx : p.pos.x, s ? s.y : p.pos.y, s ? s.room.cz : p.pos.z);
   }
   update(dt, pl, h) {
@@ -95,7 +95,7 @@ export class Entity {
       const hid = pl === h.pl && !this.final && h.inLocker && !h.inLocker.known ? h.inLocker : null; let goal = pl.pos; if (hid) { this.lostT = (this.lostT || 0) + dt; speed = this.next > 0 ? 0.6 : 2.2; if (!this.nose || (this.noseT -= dt) < 0 || this.nose.distanceTo(this.pos) < 0.5) { this.noseT = 3.5; const a = this.w.areas.find((q) => q.zone === this.w.zoneAt(this.pos.x, this.pos.y + 0.5, this.pos.z)), q = a && this.w.freeSpot(a, 0.4, { mark: false, tries: 8, allowReserved: true }); this.nose = q ? V(q.x, a.y, q.z) : this.pos.clone(); } goal = this.nose; if (this.lostT > 13) { this.lostT = 0; this.state = 'flee'; this.t = 0; h.s.log('It has lost you. The steps stop.', 'good'); return; } } else this.lostT = 0;
       if (!hid && d < 1.05 && Math.abs(to.y) < 1.6) { if (this.next <= 0) { this.next = this.final ? 0.8 : 2; h.strike(this.final); if (!this.final) { this.pos.x -= (to.x / d) * 1.3; this.pos.z -= (to.z / d) * 1.3; this.w.resolve(this.pos, 0.27, this.pos.y + 0.5, this.pos.y + 1.5); } } speed = 0; }
       // On foot, the way you came: through doorways and up the stairs. Walls stop it. Shut doors only slow it down.
-      const inP = pl.inPool && pl.pos.y < -0.4; if (speed > 0) { if (this.swimming || (inP && h.zone === this.w.zoneAt(this.pos.x, Math.max(0.5, this.pos.y + 0.5), this.pos.z))) { const l = Math.hypot(d, to.y) || 1; this.pos.x += (to.x / l) * speed * 0.7 * dt; this.pos.z += (to.z / l) * speed * 0.7 * dt; this.w.resolve(this.pos, 0.27, this.pos.y + 0.5, this.pos.y + 1.5); const over = this.pos.x > this.w.L.pool.x0 && this.pos.x < this.w.L.pool.x1 && this.pos.z > this.w.L.pool.z0 && this.pos.z < this.w.L.pool.z1; this.swimming = over; this.pos.y = over ? damp(this.pos.y, pl.pos.y, 2.4, dt) : damp(this.pos.y, 0, 12, dt); }
+      const inP = pl.inPool && pl.pos.y < -0.4; { const p = this.w.L.pool; if (this.pos.y < -0.3 && this.pos.x > p.x0 && this.pos.x < p.x1 && this.pos.z > p.z0 && this.pos.z < p.z1) this.swimming = true; } if (speed > 0) { if (this.swimming || (inP && h.zone === this.w.zoneAt(this.pos.x, Math.max(0.5, this.pos.y + 0.5), this.pos.z))) { const l = Math.hypot(d, to.y) || 1; this.pos.x += (to.x / l) * speed * 0.7 * dt; this.pos.z += (to.z / l) * speed * 0.7 * dt; this.w.resolve(this.pos, 0.27, this.pos.y + 0.5, this.pos.y + 1.5); const over = this.pos.x > this.w.L.pool.x0 && this.pos.x < this.w.L.pool.x1 && this.pos.z > this.w.L.pool.z0 && this.pos.z < this.w.L.pool.z1; this.swimming = over; this.pos.y = over ? damp(this.pos.y, pl.pos.y, 2.4, dt) : damp(this.pos.y, 0, 12, dt); }
         else { this.feet.step(this.pos, goal, speed, dt, { onDoor: (D, c, q) => { this.bash = (this.bash || 0) + q; if (this.bash > 0.28 && !this.hitD) { this.hitD = true; this.a.hit('metal', this.pos); } if (this.bash < (D.boards || D.lock ? 1.6 : 0.55)) return false; this.bash = 0; this.hitD = false; h.forceDoor(D, this.pos); return false; } }); if (this.feet.dx !== undefined && d > 2) this.head.rotation.y *= 0.9; } }
       const F = this.mat.uniforms.uFade; F.value = damp(F.value, 0, 6, dt);
       g.position.copy(this.pos); g.scale.setScalar(1);

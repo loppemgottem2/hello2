@@ -25,6 +25,7 @@ export class Player {
     let mx = inp.mx, mz = inp.mz; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     if (down || stuck) mx = mz = 0;
     this.crouch = inp.crouch || inp.prone; this.prone = !!inp.prone && !this.inPool && !this.onLad; { const top = this.prone ? 0.52 : this.crouch ? 1.05 : 1.74; if (top > (this.tallNow || 1.74) + 0.05 && this.ground) { const up = w.ray(V(p.x, p.y + 0.3, p.z), V(0, 1, 0), top - 0.28); if (up) { this.crouch = true; this.prone = this.tallNow < 0.8 || up.t < 0.75; } } this.tallNow = this.prone ? 0.52 : this.crouch ? 1.05 : 1.74; } const wantRun = inp.run && ml > 0.3 && !this.crouch && s.v.energy < 97 && s.limp < 0.5;
+    if (p.y < -0.6) { const q = w.L.pool; p.x = clamp(p.x, q.x0 + 0.24, q.x1 - 0.24); p.z = clamp(p.z, q.z0 + 0.24, q.z1 - 0.24); } // the shaft has no way out but up
     const swim = this.inPool && p.y + 1.15 < WATER_Y; this.swim = swim; this.under = this.inPool && this.eyePos.y < WATER_Y - 0.02;
     this.running = wantRun && !swim && this.ground; this.moving = ml > 0.1 && !down && !stuck;
     let sp = this.prone ? 0.62 : this.crouch ? 1.25 : wantRun ? 4.5 : 2.35; sp *= 1 - 0.5 * s.limp; sp *= 1 - 0.25 * clamp((s.v.energy - 60) / 40); sp *= this.slow;
