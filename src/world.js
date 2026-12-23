@@ -1,5 +1,6 @@
 // Turns a layout into geometry, colliders, hiding spots and lights.
 import * as THREE from 'three';
+import { peel, Mirrors } from './worn.js';
 import { Pebbles, Chains } from './props.js';
 import { dressDoor, secretPanel } from './doors.js';
 import { themes } from './rooms.js';
@@ -35,7 +36,7 @@ export class World {
     this.wallRuns();
     this.furnish();
     this.poolDress();
-    this.lighting();
+    this.lighting(); peel(this); this.mirrors = new Mirrors(this);
   }
 
   // ---- collision -----------------------------------------------------------

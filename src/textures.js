@@ -306,6 +306,29 @@ function bloodText(text, seed = 5) {
   });
 }
 
+// Where paint has come off: a sheet of four torn patches. The lower pair shows plaster (for the dark band of paint), the upper pair goes down to brick.
+// Also returns points along each tear, so curls of paint can hang exactly on its edge.
+function makePeel(aniso) {
+  const W = S * 2, rgb = new Uint8Array(W * W * 4), nor = new Uint8Array(W * W * 4), hh = new Float32Array(W * W).fill(1), edge = [];
+  for (let c = 0; c < 4; c++) {
+    const ox = (c % 2) * S, oy = (c >> 1) * S, sx = c * 137 + 20, sy = c * 211 + 60, brick = c > 1;
+    const val = (x, y) => { const p = (x - 256) / 256, q = (y - 256) / 256, r = Math.max(Math.abs(p), Math.abs(q)); return Math.min(0.5 - (p * p + q * q) * 0.95 + (at(N.a, x + sx, y + sy) - 0.5) * 1.15 + (at(N.b, x + sy, y + sx) - 0.5) * 0.62 + (at(N.crack, x + sx, y + sy) - 0.6) * 0.16, (0.955 - r) * 6); };
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const v = val(x, y), i = (y + oy) * W + x + ox, j = i * 4, f = at(N.fine, x, y), a = at(N.a, x + 90, y + 40), b = at(N.b, x, y + 200), run = smooth(0.5, 0.85, at(N.streak, x + sx, y));
+      const m = (brick ? 78 : 104) + f * 24 + a * 26; let col = [m * 1.03, m * 0.97, m * 0.86], h = 0.5 + f * 0.1;
+      col = mix3(col, [70, 48, 30], run * 0.55); const cr = smooth(0.95, 0.985, at(N.crack, x + 60, y + sx)); col = col.map((k) => k * (1 - cr * 0.55)); h -= cr * 0.2;
+      if (brick) { const d = v - 0.36 - (b - 0.5) * 0.3, t = smooth(0, 0.02, d); if (t > 0) { const q = DEFS.brick.f((x * 0.62) | 0, (y * 0.62) | 0), k = (0.62 + 0.38 * smooth(0, 0.09, d)) * 0.95; col = mix3(col, [q.r * k, q.g * k, q.b * k], t); h = lerp(h, 0.05 + q.h * 0.2, t); } else col = mix3(col, [128, 122, 108], smooth(-0.05, 0, d) * 0.5); }
+      const lip = 1 - smooth(0.012, 0.03 + b * 0.03, v); col = mix3(col.map((k) => k * (0.55 + 0.45 * smooth(0.02, 0.1, v))), [148, 142, 124], lip * 0.85); h = lerp(h, 0.82, lip); if (v < 0) h = 1;
+      rgb[j] = clamp(col[0], 0, 255); rgb[j + 1] = clamp(col[1], 0, 255); rgb[j + 2] = clamp(col[2], 0, 255); rgb[j + 3] = smooth(-0.004, 0.012, v) * 255; hh[i] = h;
+    }
+    const E = []; for (let k = 0; k < 72; k++) { const t = (k / 72) * 6.283, dx = Math.cos(t), dy = Math.sin(t); for (let r = 250; r > 20; r -= 2) { const x = Math.round(256 + dx * r), y = Math.round(256 + dy * r); if (x < 4 || y < 4 || x > 507 || y > 507 || val(x, y) < 0.004) continue; if (r < 246) { const gx = val(x - 5, y) - val(x + 5, y), gy = val(x, y - 5) - val(x, y + 5), l = Math.hypot(gx, gy) || 1; E.push([x / S, y / S, gx / l, gy / l]); } break; } } edge.push(E);
+  }
+  const H = (x, y) => hh[clamp(y, 0, W - 1) * W + clamp(x, 0, W - 1)];
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const j = (y * W + x) * 4, dx = (H(x - 1, y) - H(x + 1, y)) * 2.6, dy = (H(x, y - 1) - H(x, y + 1)) * 2.6, l = 1 / Math.hypot(dx, dy, 1); nor[j] = (dx * l * 0.5 + 0.5) * 255; nor[j + 1] = (dy * l * 0.5 + 0.5) * 255; nor[j + 2] = (l * 0.5 + 0.5) * 255; nor[j + 3] = 255; }
+  const mk = (data, srgb) => { const t = new THREE.DataTexture(data, W, W, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  tex.peelEdge = edge; return { map: mk(rgb, true), normalMap: mk(nor) };
+}
+
 export function buildMaterials(aniso) {
   N = {
     a: fbm(11, 4, 4, 7), b: fbm(23, 9, 9, 6), fine: fbm(37, 64, 64, 3), streak: fbm(53, 48, 2, 4),
@@ -358,6 +381,7 @@ export function buildMaterials(aniso) {
     for (let i = 0; i < 150; i++) { const a = rng.f() * 6.28, r = 80 + rng.f() ** 1.6 * 160; splat(g, 256 + Math.cos(a) * r, 240 + Math.sin(a) * r, rng.range(1, 13) * (1 - r / 320), rng, rng.pick(BLOOD)); }
     for (let i = 0; i < 9; i++) { g.strokeStyle = BLOOD[i % 3]; g.lineWidth = rng.range(3, 8); g.lineCap = 'round'; const x = 256 + rng.range(-90, 90); g.beginPath(); g.moveTo(x, 260); g.lineTo(x + rng.range(-4, 4), rng.range(340, 500)); g.stroke(); }
   }), { roughness: 0.4 });
+  { const p = makePeel(aniso); mats.peel = decal(p.map, { normalMap: p.normalMap, roughness: 0.94, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); mats.peel.userData.order = 0.5; mats.peelBack = std('plasterOld', { dust: 0 }, { color: 0xd8d0ba }); }
   mats.words = ['DEATH', 'DEATH', 'IT SEES YOU', 'LISTEN', 'NO WAY OUT', 'STILL HERE'].map((t, i) => decal(bloodText(t, 5 + i * 31), { roughness: 0.4 }));
   const webMap = canvasTex(1024, 512, (g) => {
     g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.save();
@@ -396,7 +420,7 @@ export function buildMaterials(aniso) {
     for (let i = 0; i < 15; i++) { const x = rng.range(300, 468), y = rng.range(300, 468), a = rng.range(0, 6.28), c = rng.chance(0.45) ? `rgb(${rng.int(98, 136)},${rng.int(38, 58)},24)` : `rgb(${rng.int(60, 84)},${rng.int(84, 104)},30)`; for (const q of [-1.25, 0, 1.25]) leaf(g, x, y, 34, a + q, 13, c); }
   }), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75 }), { dust: 0 });
   mats.stem = patch(new THREE.MeshStandardMaterial({ color: 0x2c2f16, roughness: 0.9 }), { dust: 0 }); mats.thorn = patch(new THREE.MeshStandardMaterial({ color: 0x4a3a22, roughness: 0.8 }), { dust: 0 });
-  mats.puddle = decal(canvasTex(256, 256, (g) => blob(g, rng, 'rgba(26,28,26,.72)')), { roughness: 0.04, metalness: 0.35 });
+  tex.puddle = canvasTex(256, 256, (g) => blob(g, rng, 'rgba(26,28,26,.72)')); mats.puddle = decal(tex.puddle, { roughness: 0.04, metalness: 0.35 });
   mats.acid = decal(canvasTex(256, 256, (g) => { blob(g, rng, 'rgba(74,88,26,.72)'); for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(138,150,80,.3)'; g.beginPath(); g.arc(rng.range(60, 196), rng.range(60, 196), rng.range(1, 6), 0, 7); g.fill(); } }), { roughness: 0.1 });
   mats.sewage = decal(canvasTex(256, 256, (g) => { blob(g, rng, 'rgba(46,32,14,.95)'); for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${rng.int(60, 90)},${rng.int(40, 60)},20,.5)`; g.beginPath(); g.arc(rng.range(50, 206), rng.range(50, 206), rng.range(1, 9), 0, 7); g.fill(); } }), { roughness: 0.25 });
   mats.scorch = decal(canvasTex(256, 256, (g) => { const q = g.createRadialGradient(128, 128, 5, 128, 128, 126); q.addColorStop(0, 'rgba(5,4,3,.95)'); q.addColorStop(1, 'rgba(5,4,3,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); }));
