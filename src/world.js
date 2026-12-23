@@ -1071,7 +1071,7 @@ export class World {
       const s = this.freeSpot(a, 0.1, { mark: false, tries: 6, allowReserved: true }); if (!s) continue;
       const k = rng.pick([0, 0, 3, 3, 4, 4, 5, 5]), yw = rng.range(0, 6.28);
       if (k < 3) a.slips.push({ x: s.x, z: s.z, r: 0.24, stone: true });
-      if (k < 3) for (let j = 0; j < rng.int(2, 5); j++) this.pebbles.add(s.x + rng.range(-0.3, 0.3), a.y, s.z + rng.range(-0.3, 0.3), rng.range(0.012, 0.045), rng); else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if ([0.33, 0.66, 1].some((t) => this.solidAt(a, s.x + d.x * t, s.z + d.z * t))) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
+      if (k < 3) for (let j = 0; j < rng.int(2, 5); j++) this.pebbles.add(s.x + rng.range(-0.3, 0.3), a.y, s.z + rng.range(-0.3, 0.3), rng.range(0.012, 0.045), rng); else if (k === 3) { const l = rng.range(0.3, 1.1), d = V(Math.cos(yw), 0, Math.sin(yw)).multiplyScalar(l), q = rng.range(0.02, 0.045); if ([0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 1].some((t) => this.solidAt(a, s.x + d.x * t, s.z + d.z * t))) continue; a.slips.push({ x: s.x, z: s.z, x2: s.x + d.x, z2: s.z + d.z, r: 0.11 }); b.tube('rust', V(s.x, a.y + q, s.z), V(s.x + d.x, a.y + q, s.z + d.z), q, { seg: 8 }); } else if (k === 4) b.boxAt('wood', s.x, a.y + 0.02, s.z, rng.range(0.1, 0.18), 0.03, rng.range(0.3, 0.6), yw);
       else b.boxAt('rust', s.x, a.y + 0.01, s.z, rng.range(0.1, 0.4), 0.012, rng.range(0.1, 0.3), yw, rng.range(-0.05, 0.05));
     }
   }
@@ -1084,7 +1084,7 @@ export class World {
     const lamp = (zone, x, y, z, col, I, on, flick) => {
       const r = zone.room, top = y; if (!r.dbl) { // under the beam, not in it; beside a pipe, not in it; never in a hole
         const hs = [...(zone.level ? [] : [...this.floorHoles.values()].filter((h) => h.area.room === r).map((h) => ({ x0: h.x0 - 0.35, x1: h.x1 + 0.35, z0: h.z0 - 0.35, z1: h.z1 + 0.35 }))), ...[...this.ceilHoles.values()].filter((h) => h.area.zone === zone)];
-        const fit = (X, Z) => { const u = (X - r.x0) / C, i = Math.round(u), beam = i > 0 && i < r.w && Math.abs(u - i) * C < 0.24; const xx = beam ? r.x0 + i * C : X, yy = beam ? top - 0.2 : top; return xx > r.x0 + 0.5 && xx < r.x1 - 0.5 && Z > r.z0 + 0.5 && Z < r.z1 - 0.5 && !hs.some((h) => xx > h.x0 - 0.35 && xx < h.x1 + 0.35 && Z > h.z0 - 0.35 && Z < h.z1 + 0.35) && this.clearBox(xx - 0.15, yy - 0.36, Z - 0.15, xx + 0.15, yy - 0.01, Z + 0.15, 0) ? [xx, yy, Z] : null; };
+        const fit = (X, Z) => { const u = (X - r.x0) / C, i = Math.round(u), beam = i > 0 && i < r.w && Math.abs(u - i) * C < 0.24; const xx = beam ? r.x0 + i * C : X, yy = beam ? top - 0.2 : top; return xx > r.x0 + 0.5 && xx < r.x1 - 0.5 && Z > r.z0 + 0.5 && Z < r.z1 - 0.5 && !hs.some((h) => xx > h.x0 - 0.35 && xx < h.x1 + 0.35 && Z > h.z0 - 0.35 && Z < h.z1 + 0.35) && this.clearBox(xx - 0.26, yy - 0.38, Z - 0.26, xx + 0.26, yy - 0.01, Z + 0.26, 0) ? [xx, yy, Z] : null; };
         let q = null; for (let k = 0; k < 160 && !q; k++) { const t = k * 2.4, d = k * 0.025; q = fit(x + Math.cos(t) * d, z + Math.sin(t) * d); } if (q) [x, y, z] = q;
       }
       b.zone = zone.key;

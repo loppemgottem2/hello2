@@ -17,7 +17,9 @@ window.audit = (seed) => {
   prims = []; const L = generate(seed), w = new World(new THREE.Scene(), L), bad = [], say = (what, e, o) => bad.push([what, e.x0, e.y0, e.z0, o].map((v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
   const hit = (a, b, m) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > m && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > m && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > m;
   const own = new Map(); for (const e of prims) if (e.owner && e.owner.id) (own.get(e.owner.id) || own.set(e.owner.id, []).get(e.owner.id)).push(e);
-  const pipes = prims.filter((e) => e.x1 - e.x0 < 40 && ((e.owner?.k === 'bigPipe' && e.k === 'tube') || (!e.owner && ['tube', 'box'].includes(e.k) && Math.max(e.x1 - e.x0, e.z1 - e.z0, e.y1 - e.y0) > 1 && ['pipe', 'rust', 'paint', 'paintRed'].includes(e.mat))));
+  // (a loose pipe lying askew on the floor fills only a sliver of its box, so those are left out; debris() keeps them off furniture)
+  const askew = (e) => !e.owner && e.k === 'tube' && e.y1 - e.y0 < 0.12 && Math.min(e.x1 - e.x0, e.z1 - e.z0) > 0.25;
+  const pipes = prims.filter((e) => e.x1 - e.x0 < 40 && !askew(e) && ((e.owner?.k === 'bigPipe' && e.k === 'tube') || (!e.owner && ['tube', 'box'].includes(e.k) && Math.max(e.x1 - e.x0, e.z1 - e.z0, e.y1 - e.y0) > 1 && ['pipe', 'rust', 'paint', 'paintRed'].includes(e.mat))));
   const seen = new Set(), once = (k) => !seen.has(k) && seen.add(k);
   for (const [n, es] of own) { const o = es[0].owner; if (o.k === 'bigPipe') continue; const r = o.area.room, y = o.area.y, top = o.area.level || (r.dbl && r.kind !== 'atrium') ? TOP : CEIL;
     const u = es.reduce((q, e) => ({ x0: Math.min(q.x0, e.x0), y0: Math.min(q.y0, e.y0), z0: Math.min(q.z0, e.z0), x1: Math.max(q.x1, e.x1), y1: Math.max(q.y1, e.y1), z1: Math.max(q.z1, e.z1) }));
