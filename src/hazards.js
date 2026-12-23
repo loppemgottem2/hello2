@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mats } from './textures.js';
 import { MAKE, INV } from './items.js';
 import { Silk, shroud, orbWeb, cornerWeb, eggs, ivy, fern, creeper, bramble, jungle, body, worms, cells, flotsam, mould, topOf } from './decor.js';
-import { dress, roomTick, roomHazard } from './rooms.js';
+import { dress, roomTick, roomHazard, inPoly } from './rooms.js';
 import { RARE } from './record.js';
 import { mount, spawnCritter, spawnClimber, critters, killCritter, swarm, Crowd } from './critters.js';
 export { killCritter };
@@ -52,9 +52,10 @@ export function populate(w, g) {
   times(n(1, 3), () => { const p = at(0.5); if (!p) return; zone(p); const yw = rng.range(0, 3); times(2, (i) => { const y2 = yw + rng.range(-0.5, 0.5), ox = rng.range(-0.25, 0.25), oz = (i - 0.5) * 0.3; b.boxAt('wood', p.x + ox, p.y + 0.02, p.z + oz, 1.0, 0.035, 0.14, y2); times(5, (k) => { const t = (k - 2) * 0.2, x = p.x + ox + Math.cos(y2) * t, z = p.z + oz - Math.sin(y2) * t; b.tube('rust', V(x, p.y + 0.03, z), V(x + rng.range(-0.015, 0.015), p.y + rng.range(0.08, 0.13), z + rng.range(-0.015, 0.015)), 0.006, { seg: 5, r1: 0.001 }); }); }); haz({ type: 'nails', ...p, r: 0.5 }); });
   // loose nails: most lie on their side, some stand point up
   times(n(12, 20), () => { const p = at(0.12, { mark: false }); if (!p) return; zone(p); const up = rng.chance(0.4), a = rng.range(0, 6.28), l = rng.range(0.07, 0.11), P = V(p.x, p.y, p.z), hd = up ? P.clone().add(V(0, 0.003, 0)) : P.clone().add(V(-Math.cos(a) * l / 2, 0.007, -Math.sin(a) * l / 2)), tip = up ? P.clone().add(V(rng.range(-0.02, 0.02), l, rng.range(-0.02, 0.02))) : P.clone().add(V(Math.cos(a) * l / 2, 0.004, Math.sin(a) * l / 2)), d = tip.clone().sub(hd).normalize(); b.tube('rust', hd, tip, 0.0045, { seg: 6, r1: 0.0006 }); b.tube('rust', hd, hd.clone().addScaledVector(d, 0.003), 0.012, { seg: 9, caps: true }); haz({ type: 'nail', up, ...p, r: 0.12 }); });
-  times(n(3, 5), () => { const p = at(0.8, { door: 1.6 }); if (!p) return; zone(p); const s = rng.range(1.5, 2.3); b.decal('acid', V(p.x, p.y + 0.012, p.z), UP, V(rng.f() - 0.5, 0, rng.f() - 0.5).normalize(), s, s); haz({ type: 'acid', ...p, r: s * 0.4 }); });
+  const keep = (p, s) => { const r = p.area?.room, m = Math.min(s * 0.38 + 0.13, r ? Math.min(r.x1 - r.x0, r.z1 - r.z0) / 2 : 0); return !r || p.area.doors.some((d) => dist2(d.px, d.pz, p.x, p.z) < 1.3) ? {} : { x: clamp(p.x, r.x0 + m, r.x1 - m), z: clamp(p.z, r.z0 + m, r.z1 - m) }; }; // liquid does not come out on the far side of a wall
+  times(n(3, 5), () => { const p = at(0.8, { door: 1.6 }); if (!p) return; zone(p); const s = rng.range(1.5, 2.3); Object.assign(p, keep(p, s)); b.decal('acid', V(p.x, p.y + 0.017, p.z), UP, V(rng.f() - 0.5, 0, rng.f() - 0.5).normalize(), s, s); haz({ type: 'acid', ...p, r: s * 0.4 }); });
   // Water: rain through cracks, sweating and split pipes, standing pools.
-  const pool = (p, s) => { zone(p); const dir = V(rng.f() - 0.5, 0, rng.f() - 0.5).normalize(); if (w.mirrors.want(p, 0.6)) w.mirrors.add(p, s, dir); else b.decal('puddle', V(p.x, p.y + 0.01, p.z), UP, dir, s, s); return haz({ type: 'puddle', x: p.x, y: p.y, z: p.z, r: s * 0.36, area: p.area }); }, sip = (p) => pick({ kind: 'drink', pos: V(p.x, p.y + 0.05, p.z), r: 0.5, hold: 1.1, act: 'eat', label: () => 'Drink rainwater from the floor', use: () => g.drink(20, { amoeba: 0.05, gut: 0.12 }, 'Gritty, metallic. Better than nothing.') });
+  const pool = (p0, s) => { const p = { ...p0, ...keep(p0, s) }; zone(p); const dir = V(rng.f() - 0.5, 0, rng.f() - 0.5).normalize(); if (w.mirrors.want(p, 0.6)) w.mirrors.add(p, s, dir); else b.decal('puddle', V(p.x, p.y + 0.016, p.z), UP, dir, s, s); return haz({ type: 'puddle', x: p.x, y: p.y, z: p.z, r: s * 0.36, area: p.area }); }, sip = (p) => pick({ kind: 'drink', pos: V(p.x, p.y + 0.05, p.z), r: 0.5, hold: 1.1, act: 'eat', label: () => 'Drink rainwater from the floor', use: () => g.drink(20, { amoeba: 0.05, gut: 0.12 }, 'Gritty, metallic. Better than nothing.') });
   const pace = () => rng.weighted({ slow: 4, fast: 3, odd: 3 }), leak = (l) => { l.on = 1; l.flow = 1; l.rate = 1; l.next = rng.range(0, 3); w.leaks.push(l); return l; };
   times(n(4, 7), (i) => { const p = at(0.7); if (!p) return; const top = p.area.level || p.area.room.dbl ? (p.area.room.kind === 'atrium' && !p.area.level ? CEIL : TOP) : CEIL; pool(p, rng.range(1.3, 2.4)); const k = rng.range(0.7, 1.5); b.decal('crack', V(p.x, top - 0.006, p.z), V(0, -1, 0), V(rng.f() - 0.5, 0, 0.5).normalize(), k, k); leak({ rain: true, kind: rng.weighted({ drip: 6, pour: 2 }), pace: pace(), temp: 'cold', p: V(p.x, top - 0.02, p.z), d: V(0, -1, 0), floor: p.y + 0.01, area: p.area }); if (i < 5) sip(p); });
   { const rain = w.leaks.filter((q) => q.rain), pipes = rng.shuffle(w.leaks.filter((q) => !q.rain)).slice(0, n(7, 12)); w.leaks = [...rain, ...pipes]; }
@@ -232,7 +233,7 @@ export function updateHazards(w, g, dt) {
   if (w.hazards.some((h) => h.dead)) w.hazards = w.hazards.filter((h) => !h.dead);
   for (const h of w.hazards) {
     const d = dist2(P.x, P.z, h.x, h.z); if (d > 16) { if (h.loop) h.loop.gain(0); continue; }
-    const same = Math.abs(P.y - h.y) < 1.1, inside = same && d < h.r, feet = inside && onG && P.y < h.y + 0.3;
+    const same = Math.abs(P.y - h.y) < 1.1, inside = same && (h.poly ? h.poly.some((l) => inPoly(l, P.x, P.z)) : d < h.r), feet = inside && onG && P.y < h.y + 0.3;
     switch (h.type) {
       case 'glass': if (feet && moving && t > (h.next || 0)) { h.next = t + (crouch ? 1.5 : 0.55); a.glass(crouch ? 0.06 : 0.2); if (!crouch && !shod(s, a)) { s.hurt(3.2, 'broken glass'); s.cut(4, 0.06); s.say('glass', 'Glass is cutting through your shoes', 5, 'bad'); if (Math.random() < 0.1) s.add('infection', 5); } } break;
       case 'shard': if (once(h, feet && moving) && !crouch && !shod(s, a)) { a.glass(0.12); s.hurt(1.5, 'a glass shard'); s.cut(3, 0.05); s.say('shard', 'You step on a shard of glass', 4); } break;

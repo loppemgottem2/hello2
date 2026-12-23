@@ -67,7 +67,7 @@ export class Mirrors {
       uniforms: { uT: U.uTime, uPower: U.uPower, ...torchU, map: { value: tex.puddle }, lit: { value: null }, raw: { value: null }, uMask: { value: mask }, uSeed: { value: this.rng.range(0, 40) }, uTint: { value: new THREE.Color(0.006, 0.0065, 0.0055) }, uC: { value: V(p.x, p.y + 0.35, p.z) }, uA: { value: V(r.x0 + 0.125, a.y - 0.1, r.z0 + 0.125) }, uB: { value: V(r.x1 - 0.125, a.y + w.topAt(a, p.x, p.z), r.z1 - 0.125) } } });
     this.list.push({ m, zone: z, a }); return m;
   }
-  add(p, s, dir) { const g = new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, this.mat(p, 1)); m.position.set(p.x, p.y + 0.011, p.z); m.rotation.y = Math.atan2(dir.x, dir.z); m.renderOrder = 1; m.zone = p.area.zone; this.w.group.add(m); }
+  add(p, s, dir) { const g = new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, this.mat(p, 1)); m.position.set(p.x, p.y + 0.016, p.z); m.rotation.y = Math.atan2(dir.x, dir.z); m.renderOrder = 1; m.zone = p.area.zone; this.w.group.add(m); }
   shoot(renderer, scene, size) {
     const kids = this.w.group.children, amb = U.uAmb.value.clone(), pow = U.uPower.value;
     for (const { m, zone: z } of this.list) {
