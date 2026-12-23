@@ -77,9 +77,12 @@ export class Player {
     this.body.update(dt);
   }
   // The dry spot beyond the side being swum against, or null. Something in the way? Then the nearest free spot along that side.
+  side(wx, wz, far) { // which side of the pool, at most this far off, is being swum toward
+    const p = this.pos, L = this.w.L.pool, l = Math.hypot(wx, wz); if (l < 0.1) return null; let best = null, bk = 0.25;
+    for (const [x, z, d] of [[-1, 0, p.x - L.x0], [1, 0, L.x1 - p.x], [0, -1, p.z - L.z0], [0, 1, L.z1 - p.z]]) { const k = (wx * x + wz * z) / l; if (d < far && k > bk) { bk = k; best = [x, z]; } } return best;
+  }
   edge(wx, wz) {
-    const p = this.pos, w = this.w, L = w.L.pool, l = Math.hypot(wx, wz); if (l < 0.1) return null; let best = null, bk = 0.45;
-    for (const [x, z, d] of [[-1, 0, p.x - L.x0], [1, 0, L.x1 - p.x], [0, -1, p.z - L.z0], [0, 1, L.z1 - p.z]]) { const k = (wx * x + wz * z) / l; if (d < 0.45 && k > bk) { bk = k; best = [x, z]; } } if (!best) return null;
+    const p = this.pos, w = this.w, L = w.L.pool, best = this.side(wx, wz, 0.5); if (!best) return null;
     const [x, z] = best; for (let i = 0; i < 25; i++) {
       const o = Math.ceil(i / 2) * 0.2 * (i % 2 ? 1 : -1), q = V(x ? (x < 0 ? L.x0 : L.x1) + x * 0.42 : clamp(p.x + o, L.x0, L.x1), 0.02, z ? (z < 0 ? L.z0 : L.z1) + z * 0.42 : clamp(p.z + o, L.z0, L.z1)), t = q.clone();
       w.resolve(t, this.r, 0.3, 1.05, false); if (Math.hypot(t.x - q.x, t.z - q.z) > 0.02) continue; const g = w.groundAt(q.x, q.z, 0.3, 0.46); if (g && Math.abs(g.y) < 0.3) { q.y = g.y + 0.01; return q; }
@@ -95,6 +98,8 @@ export class Player {
     if (inp.jump) vy += 1.7 * (1 - 0.45 * tired); if (inp.crouch) vy -= 1.5;
     if (depth < 0.02 && !inp.crouch && vy >= -0.1) vy = Math.max(vy, 0); else vy -= sink;
     if (depth < 0.5 && !inp.crouch && vy <= 0 && vy > -0.6 && tired < 0.8) vy += 0.55;
+    // Near the surface and heading for a side, you go up it, wherever you happen to be looking.
+    if (depth < 3 && this.side(mx * cy + mz * sy, -mx * sy + mz * cy, 1.1)) vy = Math.max(vy, depth > 0.02 ? 1.5 - 0.5 * tired : 0);
     this.vel.x = damp(this.vel.x, vx, 2.4, dt); this.vel.z = damp(this.vel.z, vz, 2.4, dt); this.vel.y = damp(this.vel.y, vy, 2.6, dt);
     const top = WATER_Y - STAND + 0.16; if (p.y > top && this.vel.y > 0) { this.vel.y = 0; p.y = damp(p.y, top, 6, dt); }
     this.fallTop = p.y; this.stroke = (this.stroke || 0) + dt * (Math.hypot(this.vel.x, this.vel.z) + 0.5) * 1.6;
