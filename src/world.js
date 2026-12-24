@@ -1119,7 +1119,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
         if (r.kind === 'atrium') for (const [i, j] of [[0.2, 0.2], [0.8, 0.8], [0.2, 0.8], [0.8, 0.2]]) lamp(zone, r.x0 + (r.x1 - r.x0) * i, y, r.z0 + (r.z1 - r.z0) * j, warm, 3.3, rng.chance(0.75), rng.chance(0.2));
         else for (const t of [0.22, 0.78]) lamp(zone, r.cx, top, r.z0 + (r.z1 - r.z0) * t, green, 3.6, true, false);
         if (r.kind === 'atrium') for (let i = 0; i < 4; i++) { const t = (i * Math.PI) / 2 + 0.4, q = L.atrium.R + 2; lamp(zone, r.cx + Math.cos(t) * q, CEIL, r.cz + Math.sin(t) * q, i & 1 ? red : green, 1.9, rng.chance(0.75), false); }
-        if (r.kind === 'pool') for (const l of this.deepLamps) zone.lights.push({ x: l.x, y: l.y, z: l.z, c: [0.35, 1, 0.75], I: 6.5, soft: 0.1 });
+        if (r.kind === 'pool') for (const l of this.deepLamps) zone.lights.push({ x: l.x, y: l.y, z: l.z, c: [0.35, 1, 0.75], I: 6.5, soft: 0.1, deep: l.y < -15 }); // the lowest one came with the deeper pool: it stays under water, so the room above is as bright as in 1.0.0
         continue;
       }
       const long = Math.max(r.w, r.h), n = long > 2 ? 2 : 1;
@@ -1149,6 +1149,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], nx = Q[i * 3], ny = Q[i * 3 + 1], nz = Q[i * 3 + 2];
       let r = 0, g = 0, b = 0;
       for (const l of zone.lights) {
+        if (l.deep && y > -0.3) continue;
         const dx = l.x - x, dy = l.y - y, dz = l.z - z, q = dx * dx + dy * dy + dz * dz, d = Math.sqrt(q) || 1e-3;
         const dot = (dx * nx + dy * ny + dz * nz) / d, w = Math.max(0, dot * 0.8 + 0.2);
         const k = (l.I * w) / (1 + q * (l.soft || 0.16));
@@ -1170,7 +1171,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
   finish() { this.pebbles.finish(); this.chains.finish(); this.meshes = this.b.finish(this.group, (bk) => this.bake(bk)); return this.meshes; }
   lightAt(x, y, z, out) {
     const zone = this.zoneAt(x, y, z); out.setRGB(0, 0, 0);
-    if (zone) for (const l of zone.lights) { const q = (l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2, k = (l.I * 0.36) / (1 + q * (l.soft || 0.16)); out.r += l.c[0] * k; out.g += l.c[1] * k; out.b += l.c[2] * k; }
+    if (zone) for (const l of zone.lights) { if (l.deep && y > -0.3) continue; const q = (l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2, k = (l.I * 0.36) / (1 + q * (l.soft || 0.16)); out.r += l.c[0] * k; out.g += l.c[1] * k; out.b += l.c[2] * k; }
     return out;
   }
   // Break something that was never going to hold.
