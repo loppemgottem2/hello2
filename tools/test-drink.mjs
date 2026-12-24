@@ -1,0 +1,19 @@
+// Every kind of water can be drunk: look at it, hold the use key, thirst goes down.
+// node tools/test-drink.mjs <first seed> <count> [screenshot folder]
+import { createRequire } from 'module';
+const pw = createRequire('/opt/')('playwright'), [s0 = 1, n = 2, dir] = process.argv.slice(2);
+const b = await pw.chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: dir ? 800 : 160, height: dir ? 450 : 90 } }); let bad = 0; const all = {};
+p.on('pageerror', (e) => { bad = 1; console.log('ERR', e.message); }); await p.goto(`file://${process.cwd()}/index.html?lowres=1`); await p.waitForFunction(() => window.__dbg);
+for (let s = +s0; s < +s0 + +n; s++) {
+  const n0 = await p.evaluate(async (s) => {
+    window.__manual = true; const D = __dbg; await D.begin(s); const g = D.g, w = g.w, P = g.pl, I = D.input, V = P.pos.clone().constructor, spots = []; g.ent.outT = 1e9; D.step(120);
+    for (const l of w.leaks) { const q = l.holes?.[0]?.[0] || l.p, e = l.holes?.[0]?.[1] || l.d, v = { drip: 0, jet: 7, spray: 3.6, fall: .85, pour: .3 }[l.kind] ?? 1, H = [1.35, 1, .5].map((h) => l.floor + h).find((h) => h < q.y + e.y * v * .02) ?? q.y - .05; let t = 0; while (q.y + e.y * v * t - 4.9 * t * t > H && t < 1.1) t += .01; t = Math.min(t, v > 2 ? .12 : 9); spots.push([(l.sewage ? 'sewage ' : l.rain ? 'rain ' : l.temp + ' ') + l.kind, q.x + e.x * v * t, q.y + e.y * v * t - 4.9 * t * t, q.z + e.z * v * t, l.floor, 'leak', l]); }
+    for (const h of w.hazards) if (h.type === 'puddle' || h.type === 'sewage') { const l = h.poly?.[0], c = l ? [l.reduce((a, q) => a + q[0], 0) / l.length, l.reduce((a, q) => a + q[1], 0) / l.length] : [h.x, h.z]; spots.push([h.type + (h.liquid ? ' ' + h.liquid : h.run ? ' run' : ''), c[0], h.y + .02, c[1], h.y, 'floor']); }
+    for (const z of w.zones.values()) if ((z.flood || z.shallow) && z.is !== 'drowned') spots.push([z.flood ? 'flooded room' : 'stream room', z.room.cx, z.y0 + (z.flood || z.shallow), z.room.cz, z.y0, 'floor']);
+    window.__go = (i) => { const [k, x, y, z, fl, kind, l] = spots[i]; let best = ''; const put = (a, r) => { P.pos.set(x + Math.cos(a) * r, fl + .02, z + Math.sin(a) * r); P.vel.set(0, 0, 0); P.tumble = 0; P.held = 0; g.s.health = 100; g.s.tired = 0; const e = P.eyePos, d = new V(x - e.x, y - e.y, z - e.z); P.yaw = Math.atan2(-d.x, -d.z); P.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); };
+      for (const r of [.9, 1.3, .6]) for (let j = 0; j < 12; j++) { const a = j * .524; put(a, r); D.step(2); put(a, r); const e0 = [P.pos.x, P.pos.z]; D.step(1); if (g.nod || Math.hypot(P.pos.x - e0[0], P.pos.z - e0[1]) > .1) continue; const T = g.tgt; if (!T) continue; const lab = T.label(); if (!/drink|catch the drips/i.test(lab)) { best ||= 'other: ' + lab; continue; } g.s.v.thirst = 60; I.k.KeyE = true; for (let q = 0; q < 90 && g.s.v.thirst > 59; q++) { put(a, r); D.step(1); } I.k.KeyE = false; const fell = 60 - g.s.v.thirst; put(a, r); D.step(3); put(a, r); D.step(1); D.post.u.black.value = 1; D.draw(); return [k, fell > 4 ? lab : 'NOT DRUNK ' + lab, l ? +l.flow.toFixed(1) : '']; } return [k, best || 'none', l ? +l.flow.toFixed(1) : '']; }; return spots.length;
+  }, s);
+  const seen = {}; for (let i = 0; i < n0; i++) { const [k, lab, fl] = await p.evaluate((i) => __go(i), i), ok = /^(Drink|Catch)/.test(lab); const e = (all[k] ??= { ok: 0, no: 0, l: {} }); if (ok) { e.ok++; e.l[lab] = 1; if (dir && !seen[k]) { seen[k] = 1; await p.screenshot({ path: `${dir}/drink_${s}_${k.replace(/ /g, '-')}.png` }); } } else { e.no++; e.l[lab + ' flow ' + fl] = 1; } }
+}
+for (const k in all) console.log(k.padEnd(16), 'ok', all[k].ok, 'not', all[k].no, Object.keys(all[k].l).join(' | ').slice(0, 260)); for (const k in all) if (!all[k].ok && all[k].no > 2) bad = 1;
+console.log(bad ? 'FAIL' : 'drink ok'); await b.close(); process.exit(bad);

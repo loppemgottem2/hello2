@@ -42,6 +42,38 @@ function spread(w, a, mat, pts, h, reach) {
   } return out;
 }
 
+// Any water you look at from close by can be drunk: what lies on the floor, what stands in a room, what comes out of a pipe or the ceiling.
+const sewer = (g) => { g.drink(16, { amoeba: 0.45, gut: 0.8 }, 'You drank sewage.'); g.s.add('mental', 14, true, 'Drinking sewage'); g.s.add('infection', 14, false, 'Drinking sewage'); g.s.add('poison', 6, true, 'Drinking sewage'); };
+const WATERS = {
+  puddle: ['Drink rainwater from the floor', (g) => g.drink(20, { amoeba: 0.05, gut: 0.12 }, 'Gritty, metallic. Better than nothing.')],
+  pool: ['Drink water from the floor', (g) => g.drink(20, { amoeba: 0.08, gut: 0.16 }, 'It tastes of dust and old pipes.')],
+  worms: ['Drink water from the floor', (g) => g.drink(20, { amoeba: 0.15, gut: 0.3, worms: 0.5 }, 'Something thin slides down with it.')],
+  flood: ['Drink the water in this room', (g) => { g.drink(24, { amoeba: 0.15, gut: 0.3 }, 'Cold and silty. It leaves mud on your teeth.'); }],
+  stream: ['Drink from the stream', (g) => g.drink(24, { amoeba: 0.04, gut: 0.1 }, 'It is moving, at least.')],
+  sewage: ['Drink sewage', sewer],
+  drip: ['Catch the drips in your mouth', (g) => g.drink(8, { amoeba: 0.02, gut: 0.05 }, 'Rusty drops, one after another.')],
+  rain: ['Drink the rainwater', (g) => g.drink(22, { amoeba: 0.03, gut: 0.07 }, 'Rainwater. It tastes of the roof.')],
+  leak: ['Drink from the leak', (g) => g.drink(24, { amoeba: 0.05, gut: 0.1 }, 'It tastes of iron.')],
+  hot: ['Drink from the leak', (g) => g.drink(20, { gut: 0.06 }, 'Warm, and it tastes of iron.')],
+  boil: ['Drink the boiling water', (g) => { g.drink(14, {}, 'It scalds your mouth and your throat.'); g.s.hurt(12, 'drinking boiling water'); }],
+};
+const FLOW = { jet: 7, spray: 3.6, fall: 0.85, pour: 0.3 };
+export function waterAt(g, o, f) {
+  const { w, pl } = g, P = pl.pos, get = (k) => ((g.sips ??= {})[k] ??= { hold: 1.1, act: 'eat', water: k, label: () => WATERS[k][0], use: () => WATERS[k][1](g) }), seen = (x, y, z) => w.clear(o, V(x, y, z), (c) => c.y1 < y + 0.02);
+  for (const l of w.leaks) {
+    if (l.flow < 0.04 || dist2(P.x, P.z, l.p.x, l.p.z) > 5 || Math.abs(l.floor - P.y) > 1.2) continue; const [q, e] = l.holes?.[0] || [l.p, l.d], v = l.kind === 'drip' ? 0 : FLOW[l.kind] ?? 1, wide = l.kind === 'fall' ? 0.4 : l.kind === 'drip' ? 0.13 : 0.18;
+    for (let t = 0; t < 1.1; t += v > 2 ? 0.03 : 0.045) {
+      const x = q.x + e.x * v * t, y = q.y + e.y * v * t - 4.9 * t * t, z = q.z + e.z * v * t; if (y < l.floor) break; const dx = x - o.x, dy = y - o.y, dz = z - o.z, a = dx * f.x + dy * f.y + dz * f.z; if (a < 0.15 || a > 2.2 || dx * dx + dy * dy + dz * dz - a * a > wide * wide) continue;
+      if (seen(x + e.x * 0.05, y, z + e.z * 0.05)) return get(l.sewage ? 'sewage' : l.temp === 'boil' ? 'boil' : l.kind === 'drip' ? 'drip' : l.rain ? 'rain' : l.temp === 'hot' ? 'hot' : 'leak'); break;
+    }
+  }
+  if (f.y > -0.3 || pl.swim) return null; const at = (y) => { const t = (y - o.y) / f.y; return t > 0 && t < 2.6 ? [o.x + f.x * t, y, o.z + f.z * t] : null; }, foot = g.zone && Math.abs(P.y - g.zone.y0) < 1 ? g.zone.y0 : P.y;
+  for (const [k, H0] of [['flood', g.zone?.flood], ['stream', g.zone?.shallow]]) if (H0) { const q = at(g.zone.y0 + H0); if (q && w.zoneAt(q[0], q[1] + 0.5, q[2]) === g.zone && seen(...q)) return get(k === 'flood' && g.zone.murk === 'worms' ? 'worms' : k); }
+  const q = at(foot + 0.02); if (!q) return null;
+  for (const h of w.hazards) { if ((h.type !== 'puddle' && h.type !== 'sewage') || Math.abs(h.y - foot) > 0.3 || !(h.poly ? h.poly.some((l) => inPoly(l, q[0], q[2])) : dist2(q[0], q[2], h.x, h.z) < h.r)) continue; return seen(...q) ? get(h.type === 'sewage' ? 'sewage' : h.murk === 'worms' ? 'worms' : h.run ? 'stream' : h.liquid || h.wide ? 'pool' : 'puddle') : null; }
+  return null;
+}
+
 export function dress(w, g, rng, K) {
   const { haz, pick, at, n, times, plain, away, zone, mesh } = K, { b, L } = w, Z = [...w.zones.values()], areaOf = (z) => w.areas.find((a) => a.zone === z), ok = away.filter((a) => !['drowned', 'frozen', 'burnt', 'secret', 'stream', 'falls'].includes(a.zone.is));
   const lie = (a, r, o) => w.freeSpot(a, r, { door: 1, ...o }); w.springs = []; w.chairs = [];

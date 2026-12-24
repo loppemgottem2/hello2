@@ -1,3 +1,4 @@
+import { waterAt } from './rooms.js';
 import * as THREE from 'three';
 import { generate, H, CEIL, WATER_Y } from './layout.js';
 import { buildMaterials, mats, nearMat, U, wallHoles } from './textures.js';
@@ -251,6 +252,7 @@ class Game {
     for (const c of this.w.critters) if (!c.dead && !c.rider && !c.held && !c.hang && !c.in) { const d = V(c.x - o.x, c.y + 0.04 - o.y, c.z - o.z), l = d.length(); if (l < 2.1 && d.divideScalar(l).dot(f) > (l < 1.3 ? 0.95 : 0.98)) { best = { c, label: () => `Pick up the ${c.type === 'rat' ? (c.fat ? 'fat rat' : 'mouse') : c.type === 'daddy' ? 'daddy long legs' : 'spider'}`, act: 'grab', use: () => grab(c, this) }; } }
     if (!best && this.carry) best = this.carryPick ??= { hold: 1.3, act: 'eat', label: () => 'Hold to eat it alive. Throw to let it go.', use: () => this.eatAlive() };
     const p = this.L.pool, wy = (WATER_Y - o.y) / f.y; if (!best && f.y < -0.3 && wy > 0 && wy < 1.95 && (pl.crouch ? wy < 1.5 : true)) { const x = o.x + f.x * wy, z = o.z + f.z * wy; if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && pl.pos.y > -2.2) best = this.poolDrink || (this.poolDrink = { hold: 1.1, act: 'eat', label: () => 'Drink from the flooded shaft', use: () => { this.drink(30, { amoeba: 0.4, brain: 0.07, gut: 0.2 }, 'Cold, oily and sweet. Something moved against your lip.'); this.s.add('infection', 5, false, 'Drinking pool water'); } }); }
+    if (!best && !(f.y < -0.9 && this.s.tired > 70)) best = waterAt(this, o, f);
     if (!best && !T && f.y < -0.9 && pl.ground && !pl.swim) if (this.s.tired > 40 && !this.nod) best = this.nap ??= { hold: 1.6, act: 'grab', label: () => 'Hold to sleep on the floor', use: () => this.sleep(null) };
     if (best !== this.tgt && !(best?.c && this.tgt?.c === best.c)) { this.useT = 0; this.tgt = best; } else if (best?.c) best = this.tgt; if (T && (!best || best === this.carryPick)) { this.tapD = null; if (!input.touch) best = null; } if (!best) { hud.prompt(null); this.useUp = !use; return; } if (!use) { this.useUp = true; this.useT = 0; } else if (this.useUp) { const h = best.hold || 0; this.useT = (this.useT || 0) + dt; if (h && !pl.body.act) pl.body.play(best.act === 'eat' ? 'eat' : 'grab', h); if (this.useT >= h) { this.tapD = null; this.useUp = false; this.useT = 0; if (!h) pl.body.play(best.act === 'eat' ? 'eat' : 'grab', 0.5); if (best.door) this.door(best.door, best.pos); else best.use(); } } hud.prompt(best.label(), K, best.hold ? clamp((this.useT || 0) / best.hold) : 0);
   }
