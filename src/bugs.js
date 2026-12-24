@@ -50,6 +50,23 @@ export const crowdGeo = () => {
   return (crowdG = flatten(l));
 };
 
+// A cockroach: flat, shiny, with feelers longer than it is.
+let roachG = null; export const roachGeo = () => {
+  if (roachG) return roachG; const ball = (x, y, z, a, b, c) => new THREE.SphereGeometry(1, 9, 6).scale(a, b, c).translate(x, y, z), bar = (a, b, r0, r1) => { const d = b.clone().sub(a), n = d.length(); return new THREE.CylinderGeometry(r1, r0, n, 3, 1, true).translate(0, n / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(a.x, a.y, a.z); };
+  const l = [ball(0, 0.0075, 0.005, 0.0095, 0.0048, 0.021), ball(0, 0.009, -0.0135, 0.0088, 0.0042, 0.0075), ball(0, 0.0065, -0.021, 0.0045, 0.0034, 0.0042)];
+  for (const s of [-1, 1]) { l.push(bar(V(s * 0.002, 0.008, -0.024), V(s * 0.013, 0.015, -0.043), 0.0004, 0.0003), bar(V(s * 0.013, 0.015, -0.043), V(s * 0.024, 0.009, -0.06), 0.0003, 0.0002), bar(V(s * 0.004, 0.007, 0.023), V(s * 0.008, 0.009, 0.033), 0.0007, 0.0002)); for (const [z, x1, z1] of [[-0.011, 0.02, -0.022], [-0.002, 0.023, 0.003], [0.006, 0.024, 0.026]]) { const k = V(s * x1 * 0.62, 0.009, (z + z1) / 2); l.push(bar(V(s * 0.006, 0.005, z), k, 0.0014, 0.001), bar(k, V(s * x1, 0.0004, z1), 0.001, 0.0004)); } }
+  return (roachG = flatten(l));
+};
+// A bat. It hangs folded up, or it flies.
+export function bat() {
+  const g = new THREE.Group(), b = new THREE.Group(), fur = [new THREE.SphereGeometry(1, 12, 10).scale(0.026, 0.024, 0.045).translate(0, 0, 0.005), new THREE.SphereGeometry(1, 12, 10).scale(0.018, 0.017, 0.02).translate(0, 0.008, -0.05), new THREE.ConeGeometry(0.008, 0.018, 8).rotateX(-Math.PI / 2).translate(0, 0.003, -0.072)], dark = [];
+  for (const s of [-1, 1]) { fur.push(new THREE.ConeGeometry(0.0095, 0.03, 7).scale(1, 1, 0.45).rotateZ(-s * 0.35).translate(s * 0.013, 0.032, -0.045)); dark.push(new THREE.SphereGeometry(0.0026, 6, 5).translate(s * 0.0085, 0.013, -0.066), new THREE.CylinderGeometry(0.002, 0.003, 0.028, 5).rotateX(1.4).translate(s * 0.01, -0.006, 0.056)); } b.add(M(flatten(fur), mats.batFur), M(flatten(dark), mats.black));
+  const skin = (P, I) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P.flat(), 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(P.flatMap((p) => [p[0] * 6, p[2] * 6]), 2)); q.setIndex(I); q.computeVertexNormals(); return M(q, mats.batWing); }, bone = (P) => M(flatten(P.map(([a, c]) => { const A = V(...a), d = V(...c).sub(A), n = d.length(); return new THREE.CylinderGeometry(0.0012, 0.002, n, 5).translate(0, n / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a); })), mats.batFur);
+  const W = [-1, 1].map((s) => { const i = new THREE.Group(), o = new THREE.Group(), x = (a) => a.map(([p, q, r]) => [p * s, q, r]), A = x([[0, 0, -0.025], [0.1, 0.004, -0.05], [0.1, -0.006, 0.055], [0.045, -0.004, 0.035], [0, 0, 0.045]]), B = x([[0, 0.004, -0.05], [0.085, 0, -0.028], [0.15, -0.004, 0.02], [0.1, -0.004, 0.022], [0.075, -0.006, 0.06], [0.04, -0.004, 0.035], [0, -0.006, 0.055]]); i.position.set(s * 0.018, 0.008, -0.01); i.add(skin(A, [0, 1, 2, 0, 2, 3, 0, 3, 4]), bone([[A[0], A[1]], [A[1], A[2]]])); o.position.x = s * 0.1; o.add(skin(B, [0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5, 0, 5, 6]), bone([[B[0], B[1]], [B[1], B[2]], [B[0], B[4]]])); i.add(o); b.add(i); i.o = o; i.s = s; return i; });
+  g.add(b); g.scale.setScalar(1.35); const set = (a, c, y) => W.forEach((i) => { i.rotation.z = i.s * a; i.o.rotation.z = i.s * c; i.rotation.y = i.s * y; });
+  g.flap = (t) => { b.rotation.x = 0; b.position.y = 0; const k = Math.sin(t * 52); set(k * 0.85, k * 0.5 - 0.25, 0); }; g.hang = (t) => { b.rotation.x = -Math.PI / 2; b.position.y = -0.085; set(-1.25 + Math.sin(t * 0.9) * 0.03, -2.1, 0); }; g.fold = () => set(-1, -1.9, 0); g.userData.keep = true; return g;
+}
+
 const RG = {};
 export function rat(dead = true, fat = false) {
   const key = fat ? 'f' : 'n'; if (!RG[key]) {

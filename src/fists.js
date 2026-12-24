@@ -6,7 +6,7 @@ import { inPoly } from './rooms.js';
 import { clamp, dist2, rnd, pickr } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const HARM = new Set(['acid', 'oil', 'goo', 'glass', 'shard', 'nail', 'nails', 'splinter', 'ice', 'waste', 'slime', 'fire', 'mould', 'ivy', 'thorns', 'live', 'panel', 'steam', 'asbestos', 'radiation', 'toxic', 'sewage', 'net', 'trip', 'bear', 'mouse', 'needle', 'spike', 'neck', 'strange', 'mosq', 'web', 'puddle', 'gascloud', 'corpse']);
+const HARM = new Set(['grinder', 'press', 'virus', 'acid', 'oil', 'goo', 'glass', 'shard', 'nail', 'nails', 'splinter', 'ice', 'waste', 'slime', 'fire', 'mould', 'ivy', 'thorns', 'live', 'panel', 'steam', 'asbestos', 'radiation', 'toxic', 'sewage', 'net', 'trip', 'bear', 'mouse', 'needle', 'spike', 'neck', 'strange', 'mosq', 'web', 'puddle', 'gascloud', 'corpse']);
 const edge = (l, x, z) => { let b = 9; for (let i = 0; i < l.length; i++) { const [ax, az] = l[i], [bx, bz] = l[(i + 1) % l.length], ux = bx - ax, uz = bz - az, k = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)); b = Math.min(b, Math.hypot(ax + ux * k - x, az + uz * k - z)); } return b; };
 export const Fists = {
   // How far a spot is from the nearest thing that could hurt you there.
