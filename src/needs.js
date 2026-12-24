@@ -9,12 +9,6 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 let LG = null; const leechGeo = () => LG || (LG = (() => { const g = new THREE.CapsuleGeometry(0.011, 0.055, 6, 12).rotateX(Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), k = 0.55 + 0.6 * Math.max(0, 1 - Math.abs(z - 0.01) / 0.045) + Math.sin(z * 900) * 0.04; p.setX(i, p.getX(i) * k * 1.25); p.setY(i, p.getY(i) * k * 0.7); } g.computeVertexNormals(); return g; })());
 export const Needs = {
   smell(n, why) { this.s.raw('hygiene', n, why); if (n > 4) this.s.say('stink', 'You stink. Things can smell you now.', 40, 'bad'); },
-  // Just for fun: there is one of these in very few maps.
-  useToilet(bad, p) {
-    const s = this.s, t = s.time, first = !this.sat; if (t < (this.satT || 0)) { s.log('The tank is still filling'); return; } this.satT = t + 8; this.sat = true; this.a.burst({ f: 700, dur: 0.8, vol: 0.2, pos: p }); if (first) s.raw('mental', -8);
-    if (!bad) { this.a.burst({ f: 900, dur: 3, vol: 0.35, pos: p, sweep: 0.4, at: 0.8 }); s.log(first ? 'It still flushes. For a second you feel human.' : 'You flush it again. Still works.', 'good'); return; }
-    s.log('It does not flush. It has not flushed for years.'); if (Math.random() < 0.4) { s.hurt(7, 'a broken toilet'); s.cut(11, 0.35); s.log('The broken edge cuts deep into your leg', 'bad'); }
-  },
   needs(dt) {
     const s = this.s, pl = this.pl, w = this.w, a = this.a, fx = this.fx, P = pl.pos, H0 = s.v.hygiene;
     if (pl.swim) s.raw('hygiene', -7 * dt);

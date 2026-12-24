@@ -51,7 +51,7 @@ export class Net {
   }
   spot(g, i) { const s = g.w.spots[i]; if (!s) return; g.w.hideout = s; if (g.ent.spot !== s || g.ent.state !== 'hidden') { g.ent.hide(s); g.ent.eyes.forEach((e) => (e.visible = true)); } }
   apply(g, m, late) {
-    if (m.k === 'take') { const o = g.w.interactables.find((i) => itemKey(i) === m.n); if (o) { g.drop(o); if (o.mesh) g.w.group.remove(o.mesh); } }
+    if (m.k === 'take') { const o = g.w.interactables.find((i) => itemKey(i) === m.n); if (o) { o.gone?.(); g.drop(o); if (o.mesh) g.w.group.remove(o.mesh); } }
     else if (m.k === 'door') { const d = g.w.L.doors[m.n]?.door; if (d && !d.gone) { g.forceDoor(d, d.g.position, true); if (d.open !== m.o) g.door(d, V([...m.p])); } }
     else if (m.k === 'blow') { const p = V(m.p); if (late) g.guns.breach(p, m.r); }
     else if (m.k === 'item') g.layItem(m.i, V(m.p), m.n, m.id2);

@@ -44,6 +44,7 @@ const webAim = (h, pl) => { const d = pl.fwd.x * h.n.x + pl.fwd.z * h.n.z, k = (
 import { DoorWork } from './doors.js';
 import { Needs } from './needs.js';
 import { Fists } from './fists.js';
+import { Bathroom } from './bathroom.js';
 const w0 = (g, p, f, dt) => g.w.pebbles.shove(p, 0.24, f, Math.min(1, dt * 26));
 const NOP = () => {}; // a hidden thing need not be placed every frame
 class Game {
@@ -98,10 +99,10 @@ class Game {
   // Something put down while the game runs: what the worker carried, mostly.
   layItem(k, p, n = 1, nid) { const w = this.w, gr = w.groundAt(p.x, p.z, p.y + 0.3), m = MAKE[k](w.crng); m.position.set(p.x, gr.y, p.z); m.rotation.y = rnd(6.28); w.group.add(m); const o = { kind: 'item', item: k, nid, pos: V(p.x, gr.y + 0.05, p.z), r: 0.34, mesh: m, act: 'grab', label: () => `Pick up the ${INV[k].name.toLowerCase()}`, use: () => { this.take(o); this.give(k, k.startsWith('ammo') ? 6 : n); if (GUN[k]) { this.guns.mag[k] = GUN[k].mag >> 1; this.rare(k); } } }; w.interactables.push(o); return o; }
   drop(o) { const i = this.w.interactables.indexOf(o); if (i >= 0) this.w.interactables.splice(i, 1); }
-  take(o) { this.net?.ev({ k: 'take', n: itemKey(o) }); this.drop(o); if (o.mesh) { this.w.group.remove(o.mesh); o.mesh.traverse((m) => m.geometry?.dispose()); } audio.pick(); }
+  take(o) { o.gone?.(); this.net?.ev({ k: 'take', n: itemKey(o) }); this.drop(o); if (o.mesh) { this.w.group.remove(o.mesh); o.mesh.traverse((m) => m.geometry?.dispose()); } audio.pick(); }
   ill(o) { for (const k in o) if (Math.random() < o[k]) this.s.catch(k); }
-  drink(v, ill, t) { audio.swallow(); this.s.raw('thirst', -v); this.ill(ill); this.s.log(t); }
-  eat(v, ill, t, up = {}, why, puke = 0) { if (Math.random() < puke) this.queasy = { t: rnd(2, 9), n: 2 + ((Math.random() * 4) | 0) }; audio.chew(); this.stat.eaten++; this.s.raw('hunger', -v); this.s.raw('blood', -v * 0.12); this.s.raw('energy', -v * 0.5); this.ill(ill); this.s.log(t); for (const k in up) this.s.add(k, up[k], false, why); }
+  drink(v, ill, t) { this.gut.pee = Math.min(99, this.gut.pee + v * 0.35); if (ill?.gut > 0.4) this.gut.nasty = 420; audio.swallow(); this.s.raw('thirst', -v); this.ill(ill); this.s.log(t); }
+  eat(v, ill, t, up = {}, why, puke = 0) { if (puke > 0.1 || ill.gut > 0.2) { this.gut.nasty = 420; this.gut.poo = Math.min(99, this.gut.poo + 30); } else this.gut.poo = Math.min(99, this.gut.poo + v * 0.2); if (Math.random() < puke) this.queasy = { t: rnd(2, 9), n: 2 + ((Math.random() * 4) | 0) }; audio.chew(); this.stat.eaten++; this.s.raw('hunger', -v); this.s.raw('blood', -v * 0.12); this.s.raw('energy', -v * 0.5); this.ill(ill); this.s.log(t); for (const k in up) this.s.add(k, up[k], false, why); }
   shock(d, cause) { const s = this.s, k = 1 + s.v.conductivity / 38; s.hurt(d * k, cause); s.raw('energy', 12, 'Electric shock'); s.raw('mental', 4, 'Electric shock'); this.pl.held = 0.35 * k; this.pl.kick = 1.2; this.arcFlash = 1; audio.zap(this.pl.pos, 0.5); if (s.v.conductivity > 40) s.say('wetz', 'You are wet. The current goes straight through you.', 5, 'bad'); }
   cutPower() { this.net?.ev({ k: 'power' }); this.w.powerCut = true; audio.metal({ f: 80, vol: 0.7, dur: 1.5 }); audio.tone({ f: 100, f2: 28, type: 'sawtooth', dur: 2.2, vol: 0.25, lp: 700 }); this.s.log('The breaker drops. Everything humming goes quiet, and most lamps die.', 'good'); for (const s of this.w.sounds) if (s.live || s.type === 'hum') { s.vol = 0; } }
   // ---- slips, spills, coughs
@@ -111,7 +112,7 @@ class Game {
     const kind = vomit === true ? 'vomit' : vomit || 'drops', B = this.stains[kind] ??= []; let I = B[B.length - 1];
     if (!I || I.count >= 160) { I = new THREE.InstancedMesh(FLAT, mats[kind], 160); I.count = 0; I.frustumCulled = false; I.renderOrder = 1; I.receiveShadow = true; this.w.group.add(I); B.push(I); }
     I.setMatrixAt(I.count++, new THREE.Matrix4().compose(new THREE.Vector3(x, y + 0.013 + rnd(0.003), z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd(6.28), 0)), new THREE.Vector3(size, 1, size))); I.instanceMatrix.needsUpdate = true;
-    this.spills.push({ x, y, z, r: size * 0.4, t: this.s.time, vomit: vomit === true, kind, slip: { vomit: 0.05 }[kind] || (size > 0.16 ? 0.03 : 0.002) });
+    this.spills.push({ x, y, z, r: size * 0.4, t: this.s.time, vomit: vomit === true, kind, slip: { vomit: 0.05, pee: 0.1, runny: 0.1 }[kind] || (size > 0.16 ? 0.03 : 0.002) });
   }
   drip() { this.bT = 0; this.s.bleed = Math.max(this.s.bleed, 1); this.bleedDrip(0.05); }
   dry(x, z) { const p = this.pl; return !p.swim && !p.under && !p.inPool && !this.zone?.flood; }
@@ -291,7 +292,7 @@ class Game {
   look(dt) { const e = this.ent, sp = e.spot; if (e.state !== 'hidden' || sp.seen) return; const o = this.pl.eyePos, d = V().subVectors(sp.pos, o), l = d.length(); if (l > 4.6) return; d.divideScalar(l); const lit = this.lit > 0.2 || U.uDyn.value.r * U.uPower.value > 0.35; if (d.dot(this.pl.fwd) > 0.92 && -d.dot(sp.face) > 0.15 && lit && this.w.clear(o, sp.pos.clone().addScaledVector(sp.face, 0.1), (c) => c.spot === sp || c.ceil)) { this.seeT = (this.seeT || 0) + dt; if (this.seeT > 0.45) { sp.seen = true; this.fear = 1; audio.tone({ f: 1244, f2: 1180, dur: 2.2, vol: 0.09, type: 'sawtooth', lp: 2600, a: 0.02 }); audio.tone({ f: 1318, f2: 1250, dur: 2.2, vol: 0.08, type: 'sawtooth', lp: 2600 }); audio.tone({ f: 44, dur: 2, vol: 0.5 }); this.s.add('mental', 14, true, 'Finding it'); this.s.log("It's staring at you", 'bad'); this.s.log(this.items.handcuffs ? 'Hit it to drive it out' : 'You need handcuffs before you drive it out', ''); } } else this.seeT = 0; }
 
   update(dt) {
-    const { s, pl, w, fx } = this; U.uTime.value += dt; this.hitT = Math.max(0, (this.hitT || 0) - dt); const yaw0 = pl.yaw; pl.update(dt, input); if (this.inLocker) this.stay(dt); this.tilt = input.tilt || 0; this.jolt = input.jolt || 0; input.jolt = 0; this.coughT = Math.max(0, this.coughT - dt); this.pullWeb(dt); this.coughing(dt); this.w.pebbles.update(dt, this); this.w.chains.update(dt, this); this.guns.update(dt); this.worker?.update(dt); this.net?.update(dt, this); this.stare(dt); this.needs(dt); this.handCare(dt); this.ceilingFalls(dt); this.bleedDrip(dt); if (this.carry) holding(this.carry, this, dt); if (this.queasy && (this.queasy.t -= dt) <= 0) { s.onVomit(); s.raw('hunger', 6); s.raw('thirst', 6); if (--this.queasy.n <= 0) this.queasy = null; else this.queasy.t = rnd(1.6, 3.4); } this.barrels(dt); if (pl.touch?.bucket && pl.running) this.tipBucket(pl.touch.bucket); this.sway = damp(this.sway, clamp((pl.yaw - yaw0) / dt * 0.12 + (input.mx || 0) * 0.35 * Math.min(1, pl.walk), -1.4, 1.4), 9, dt); this.press(dt);
+    const { s, pl, w, fx } = this; U.uTime.value += dt; this.hitT = Math.max(0, (this.hitT || 0) - dt); const yaw0 = pl.yaw; pl.update(dt, input); if (this.inLocker) this.stay(dt); this.tilt = input.tilt || 0; this.jolt = input.jolt || 0; input.jolt = 0; this.coughT = Math.max(0, this.coughT - dt); this.pullWeb(dt); this.coughing(dt); this.w.pebbles.update(dt, this); this.w.chains.update(dt, this); this.guns.update(dt); this.worker?.update(dt); this.net?.update(dt, this); this.stare(dt); this.needs(dt); this.bathroom(dt); this.handCare(dt); this.ceilingFalls(dt); this.bleedDrip(dt); if (this.carry) holding(this.carry, this, dt); if (this.queasy && (this.queasy.t -= dt) <= 0) { s.onVomit(); s.raw('hunger', 6); s.raw('thirst', 6); if (--this.queasy.n <= 0) this.queasy = null; else this.queasy.t = rnd(1.6, 3.4); } this.barrels(dt); if (pl.touch?.bucket && pl.running) this.tipBucket(pl.touch.bucket); this.sway = damp(this.sway, clamp((pl.yaw - yaw0) / dt * 0.12 + (input.mx || 0) * 0.35 * Math.min(1, pl.walk), -1.4, 1.4), 9, dt); this.press(dt);
     if (!this.won) this.left -= dt; const z = w.zoneAt(pl.pos.x, pl.pos.y + 0.6, pl.pos.z); if (z) this.zone = z;
     // unstable footing
     const k = pl.floorCol?.weak; if (k && pl.ground && !k.broken) { k.load += dt * (pl.crouch ? 0.32 : pl.running ? 2.6 : 1.35); if (!k.warned) { k.warned = true; audio.creak(undefined, 0.2); s.say('creak', 'It groans under your weight', 4, 'bad'); } if (k.load > k.strength) { k.load = 99; this.test(k); pl.ground = false; pl.fallTop = pl.pos.y; } } const tc = pl.touch?.weak; if (tc?.kind === 'rail' && !tc.broken && pl.moving) { tc.load += dt * (pl.running ? 2 : 0.8); if (tc.load > tc.strength) { tc.load = 99; this.test(tc); } } if (pl.touch?.door?.live && !w.powerCut && s.time > (this.dz || 0)) { this.dz = s.time + 2; this.shock(8, 'an electrified door'); s.log('The door is live', 'bad'); }
@@ -321,7 +322,7 @@ class Game {
   }
   dispose() { this.w._stop = true; audio.stopLoops(); this.scene.traverse((o) => { o.geometry?.dispose(); }); this.rt?.dispose(); this.w.mirrors?.dispose(); this.torch.shadow.map?.dispose(); }
 }
-{ const mix = (o) => Object.defineProperties(Game.prototype, Object.getOwnPropertyDescriptors(o)); mix(DoorWork); mix(Needs); mix(Fists); }
+{ const mix = (o) => Object.defineProperties(Game.prototype, Object.getOwnPropertyDescriptors(o)); mix(DoorWork); mix(Needs); mix(Fists); mix(Bathroom); }
 let env; function envMap() { if (env) return env; const p = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(); s.background = new THREE.Color(0.02, 0.025, 0.024); const add = (c, x, y, z, w, h) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(...c), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }; add([9, 7, 4.5], 1, 5, 1, 1.6, 1.6); add([3, 5, 4.4], -5, 3, -2, 1, 3); add([2, 1.4, 1], 5, 1, -3, 2, 2); env = p.fromScene(s, 0.04).texture; return env; }
 
 // ---- screens ----
