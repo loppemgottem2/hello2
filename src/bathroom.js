@@ -18,7 +18,7 @@ export const Bathroom = {
   goPee(kind = 'pee') {
     const s = this.s, pl = this.pl, G = this.gut, pee = kind === 'pee'; if (pee) G.pee = 0; else G.poo = 0; if (pl.swim || pl.under || !this.dry()) { s.log(pee ? 'You go in the water. Warm, for a moment.' : 'You go in the water. You try not to think about it.'); this.smell(pee ? 4 : 14, 'Going in the water'); return; }
     s.log(pee ? 'You cannot hold it. It runs down your legs.' : 'Your gut lets go. It will not stop.', 'bad'); s.raw('mental', pee ? 6 : 11, 'No toilet in time'); this.smell(pee ? 24 : 42, pee ? 'You wet yourself' : 'Diarrhea'); this.net?.tell('leak', { k: kind }); this.a.burst({ f: pee ? 2600 : 900, dur: 5, vol: pee ? 0.09 : 0.13 }); if (!pee) { this.a.burst({ f: 170, dur: 0.6, vol: 0.45, brown: true }); this.a.burst({ f: 210, dur: 0.9, vol: 0.35, brown: true, at: 1.4 }); }
-    this.leak = { t: 0, n: 0 }; const L = this.leak; this.w.anims.push((dt) => {
+    this.leak = { kind, t: 0, n: 0 }; const L = this.leak; this.w.anims.push((dt) => {
       L.t += dt; const P = pl.pos, y = this.w.groundAt(P.x, P.z, P.y + 0.1, 0.3).y; this.drops(kind, P.x, P.y + (pl.prone ? 0.15 : pl.eye * 0.5), P.z, y, dt); L.n -= dt;
       if (L.n < 0 && L.t > 0.3 && P.y - y < 0.5 && this.dry()) { L.n = pl.moving ? 0.22 : 0.62; const k = pl.moving ? 0.13 : 0.1 + L.t * 0.03; this.mess(kind, P.x + rnd(-k, k), y, P.z + rnd(-k, k), pl.moving ? rnd(0.2, 0.42) : clamp(0.24 + L.t * 0.11) + rnd(0.1)); }
       if (L.t < 5 && !s.dead) return false; this.leak = null; return true;

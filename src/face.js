@@ -6,7 +6,7 @@ const sheet = (w = W, h = H) => { const c = document.createElement('canvas'); c.
 // A thread held too close to the eye to focus on: a wide faint smear, a narrower one, and a thin core.
 function thread(c, pts, k = 1) {
   const path = () => { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length - 1; i++) c.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2); c.lineTo(pts.at(-1)[0], pts.at(-1)[1]); c.stroke(); };
-  c.save(); c.translate(1.5, 2.5); c.strokeStyle = `rgba(8,8,6,${0.13 * k})`; c.lineWidth = 5; path(); c.restore(); c.strokeStyle = `rgba(122,120,108,${0.05 * k})`; c.lineWidth = 9; path(); c.strokeStyle = `rgba(134,132,118,${0.1 * k})`; c.lineWidth = 3.6; path(); c.strokeStyle = `rgba(158,156,142,${0.24 * k})`; c.lineWidth = 1.1; path();
+  c.save(); c.translate(1.5, 2.5); c.strokeStyle = `rgba(8,8,6,${0.07 * k})`; c.lineWidth = 5; path(); c.restore(); c.strokeStyle = `rgba(122,120,108,${0.03 * k})`; c.lineWidth = 9; path(); c.strokeStyle = `rgba(140,140,130,${0.055 * k})`; c.lineWidth = 3.6; path(); c.strokeStyle = `rgba(176,176,166,${0.17 * k})`; c.lineWidth = 1.1; path();
 }
 const sagged = (a, b, s, n = 5) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [a[0] + (b[0] - a[0]) * t + rnd(-2, 2), a[1] + (b[1] - a[1]) * t + Math.sin(t * 3.1416) * s + rnd(-2, 2)]; });
 
@@ -19,13 +19,13 @@ export class Face {
   }
   clump(single, f) {
     const s = sheet(), c = s.getContext('2d'); c.lineCap = 'round';
-    if (single) { const m = 1 + ((Math.random() * 3) | 0), y = rnd(60, 420); for (let i = 0; i < m; i++) thread(c, sagged([-20, y + rnd(-90, 90)], [W + 20, y + rnd(-160, 160)], rnd(-50, 90), 8), 1.25); return { s, x: W / 2, y, t: 0 }; }
+    if (single) { const m = 1 + ((Math.random() * 3) | 0), y = rnd(60, 420); for (let i = 0; i < m; i++) thread(c, sagged([-20, y + rnd(-90, 90)], [W + 20, y + rnd(-160, 160)], rnd(-50, 90), 8), 1.5); return { s, x: W / 2, y, t: 0 }; }
     // strands gathered at one knot, spreading out across the view, with torn cross threads between them
     const edge = Math.random() < 0.6, kx = edge ? (Math.random() < 0.5 ? rnd(-140, 60) : W - rnd(-140, 60)) : W * (0.08 + f * 0.86) + rnd(-60, 60), ky = edge ? rnd(-80, H + 80) : rnd(0.1, 0.9) * H, a0 = rnd(TAU), m = 8 + ((Math.random() * 6) | 0), R = [];
     for (let i = 0; i < m; i++) { const a = (edge ? Math.atan2(H / 2 - ky, W / 2 - kx) - 1.1 : a0) + (i / m) * (edge ? 2.2 : rnd(2.6, 4.4)) + rnd(-0.16, 0.16), l = edge ? rnd(420, 900) : rnd(200, 480); R.push([kx + Math.cos(a) * l, ky + Math.sin(a) * l * 0.8, rnd(-90, 150)]); }
-    for (let i = 0; i + 1 < m; i++) { if (Math.random() < 0.75) { c.fillStyle = `rgba(112,110,96,${rnd(0.03, 0.085)})`; c.beginPath(); c.moveTo(kx, ky); c.lineTo(R[i][0], R[i][1]); c.quadraticCurveTo((R[i][0] + R[i + 1][0]) / 2 + rnd(-40, 40), (R[i][1] + R[i + 1][1]) / 2 + rnd(-40, 40), R[i + 1][0], R[i + 1][1]); c.fill(); }
+    for (let i = 0; i + 1 < m; i++) { if (Math.random() < 0.75) { c.fillStyle = `rgba(120,120,110,${rnd(0.012, 0.04)})`; c.beginPath(); c.moveTo(kx, ky); c.lineTo(R[i][0], R[i][1]); c.quadraticCurveTo((R[i][0] + R[i + 1][0]) / 2 + rnd(-40, 40), (R[i][1] + R[i + 1][1]) / 2 + rnd(-40, 40), R[i + 1][0], R[i + 1][1]); c.fill(); }
       for (let j = 1; j < 9; j++) if (Math.random() < 0.62) { const u = j / 9 + rnd(-0.04, 0.04), v = u + rnd(-0.07, 0.07); thread(c, sagged([kx + (R[i][0] - kx) * u, ky + (R[i][1] - ky) * u], [kx + (R[i + 1][0] - kx) * v, ky + (R[i + 1][1] - ky) * v], rnd(2, 26), 3), 0.55); } }
-    for (const r of R) thread(c, sagged([kx, ky], r, r[2], 6), rnd(0.7, 1.2)); for (let i = 0; i < 9; i++) { const x = kx + rnd(-170, 170), y = ky + rnd(-120, 120); c.fillStyle = `rgba(40,34,24,${rnd(0.2, 0.5)})`; c.beginPath(); c.ellipse(x, y, rnd(1, 4), rnd(1, 2.4), rnd(TAU), 0, TAU); c.fill(); }
+    for (const r of R) thread(c, sagged([kx, ky], r, r[2], 6), rnd(0.7, 1.2)); for (let i = 0; i < 9; i++) { const x = kx + rnd(-170, 170), y = ky + rnd(-120, 120); c.fillStyle = `rgba(40,34,24,${rnd(0.12, 0.35)})`; c.beginPath(); c.ellipse(x, y, rnd(1, 4), rnd(1, 2.4), rnd(TAU), 0, TAU); c.fill(); }
     return { s, x: kx, y: ky, t: 0 };
   }
   // One pull rips one clump away; it stretches, lets go and is gone. It never just fades.
