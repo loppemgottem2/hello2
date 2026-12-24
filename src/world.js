@@ -262,7 +262,7 @@ export class World {
     return n >= total * 0.97;
   }
   // Find room for a w x d footprint. Local +z is the front; `wall` puts the back to a wall.
-  place(a, w, d, { wall = false, tries = 30, solid = true, tall = false, h = 2 } = {}) {
+  place(a, w, d, { wall = false, tries = 30, solid = true, tall = false, h = 2, ok = null } = {}) {
     const { rng } = this, r = a.room;
     for (let t = 0; t < tries; t++) {
       let x, z, rot;
@@ -281,7 +281,7 @@ export class World {
       if (x0 < r.x0 + WT || x1 > r.x1 - WT || z0 < r.z0 + WT || z1 > r.z1 - WT) continue;
       const cells = this.rectCells(a, x0, z0, x1, z1);
       if (cells.some((i) => a.occ[i] !== 0)) continue;
-      if (!this.clearBox(x0, a.y + 0.1, z0, x1, a.y + h, z1, 0.08)) continue;
+      if (!this.clearBox(x0, a.y + 0.1, z0, x1, a.y + h, z1, 0.08) || (ok && !ok({ x, z, rot, y: a.y, area: a }))) continue;
       const old = cells.map((i) => a.occ[i]);
       cells.forEach((i) => (a.occ[i] = solid ? 1 : 2));
       if (solid && !this.connected(a)) { cells.forEach((i, k) => (a.occ[i] = old[k])); continue; }
@@ -673,6 +673,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
 
   // ---- pipes and hiding places along walls -----------------------------------------
   flange(c, n, r) {
+    (this.collars ??= []).push(c.clone());
     const { b } = this;
     b.tube('rust', c.clone().addScaledVector(n, -0.045), c.clone().addScaledVector(n, 0.045), r + 0.075, { seg: 16, caps: true });
     if (r < 0.2) return;
@@ -720,7 +721,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       const corridor = area.kind === 'corridor';
       const spawnRoom = r.id === L.spawn && area.level === 0;
       const sides = rng.shuffle([0, 1, 2, 3]);
-      let big = 0, vents = 0;
+      let big = 0, vents = 0; const late = [];
       for (const s of sides) {
         if (r.kind === 'pool' && s === L.pool.side) continue;
         const len = wallLen(r, s), n = sideNormal(s), out = V(n[0], 0, n[1]);
@@ -755,10 +756,16 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
           for (let i = 0; i < cnt; i++) b.tube(i === 1 ? m : 'rust', wp(0, 0.2, y0 + i * 0.12), wp(len, 0.2, y0 + i * 0.12), rng.range(0.025, 0.05), { seg: 8 });
           for (let i = 0; i < 2; i++) {
             const a = rng.range(0.4, len - 0.4); if (dA.some((d) => Math.abs(d - a) < 1.1)) continue;
-            b.tube(m, wp(a, 0.2, 0), wp(a, 0.2, y0), 0.045, { seg: 8 }); b.torus('rust', wp(a, 0.2, 0.05), UP, 0.05, 0.03, 10); { const q = wp(a, 0.2, 0); this.post(q.x, area.y, q.z, 0.05, area.y + y0, 'pipe'); } area.wallUsed.push([s, a, 0.2]);
-            if (rng.chance(0.27)) { b.tube('rust', wp(a, 0.2, 1.15), wp(a, 0.36, 1.15), 0.018, { seg: 6 }); this.valve(area, wp(a, 0.34, 1.15), out, 0.13); }
-            if (rng.chance(0.24)) { b.tube('pipe', wp(a, 0.22, 1.7), wp(a, 0.27, 1.7), 0.09, { seg: 16 }); this.gauge(area, wp(a, 0.274, 1.7), out, 0.13); }
-            if (rng.chance(0.14) && !spawnRoom) { const y = rng.range(0.4, 2.1), u = V().crossVectors(UP, out), g = rng.range(-1, 1), dr = out.clone().multiplyScalar(Math.cos(g)).addScaledVector(u, Math.sin(g)); this.leaks.push({ p: wp(a, 0.2, y).addScaledVector(dr, 0.05), d: dr, area }); b.torus('dark', wp(a, 0.2, y).addScaledVector(dr, 0.043), dr, 0.012, 0.006, 8); }
+            const vl = rng.chance(0.27), gg = rng.chance(0.24), lk = rng.chance(0.14) && !spawnRoom ? [rng.range(0.4, 2.1), rng.range(-1, 1)] : null;
+            late.push(() => { // where it was meant to go, or else the first spot on this wall where neither pipe, valve nor gauge is inside anything
+              const box = (q, c0, c1, h, l, u) => { const A = wp(q - h, c0, 0), Z = wp(q + h, c1, 0), [x0, z0, x1, z1] = minmax(A, Z); return this.clearBox(x0, area.y + l, z0, x1, area.y + u, z1, 0); };
+              const fit = (q) => { if (dA.some((d) => Math.abs(d - q) < 1.1) || area.wallUsed.some(([w, e, c]) => w === s && c < len && Math.abs(e - q) < c + 0.22) || !box(q, 0.15, 0.25, 0.05, 0.02, y0 - 0.08) || (gg && !box(q, 0.26, 0.31, 0.1, 1.59, 1.81))) return 0; return vl ? [1.15, 1.37].find((y) => box(q, 0.27, 0.4, 0.16, y - 0.16, y + 0.16)) : 1; };
+              const a1 = fit(a) ? a : rng.side(() => { for (let k = 0; k < 60; k++) { const q = rng.range(0.4, len - 0.4); if (fit(q)) return q; } }); if (a1 === undefined) return; const vy = fit(a1);
+              b.tube(m, wp(a1, 0.2, 0), wp(a1, 0.2, y0), 0.045, { seg: 8 }); b.torus('rust', wp(a1, 0.2, 0.05), UP, 0.05, 0.03, 10); { const q = wp(a1, 0.2, 0); this.post(q.x, area.y, q.z, 0.05, area.y + y0, 'pipe'); } area.wallUsed.push([s, a1, 0.2]);
+              if (vl) { b.tube('rust', wp(a1, 0.2, vy), wp(a1, 0.36, vy), 0.018, { seg: 6 }); this.valve(area, wp(a1, 0.34, vy), out, 0.13); }
+              if (gg) { b.tube('pipe', wp(a1, 0.22, 1.7), wp(a1, 0.27, 1.7), 0.09, { seg: 16 }); this.gauge(area, wp(a1, 0.274, 1.7), out, 0.13); }
+              if (lk) { const [y, g] = lk, a = a1, u = V().crossVectors(UP, out), dr = out.clone().multiplyScalar(Math.cos(g)).addScaledVector(u, Math.sin(g)); this.leaks.push({ p: wp(a, 0.2, y).addScaledVector(dr, 0.05), d: dr, area }); b.torus('dark', wp(a, 0.2, y).addScaledVector(dr, 0.043), dr, 0.012, 0.006, 8); }
+            });
           }
         }
         // low big pipe on a wall without doors
@@ -779,6 +786,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
         const alongX = dX ? false : dZ ? true : rng.chance(0.5), rad = rng.range(0.2, 0.36), y = top - rad - 0.28;
         if (alongX) { const z = rng.range(r.z0 + 1.6, r.z1 - 1.6); this.bigPipe(area, V(r.x0, y, z), V(r.x1, y, z), rad, V(0, 0, rng.sign()), !spawnRoom && rad > 0.29 && rng.chance(0.22), rng.pick(['rust', 'pipe'])); } else { const x = rng.range(r.x0 + 1.6, r.x1 - 1.6); this.bigPipe(area, V(x, y, r.z0), V(x, y, r.z1), rad, V(rng.sign(), 0, 0), !spawnRoom && rad > 0.29 && rng.chance(0.22), rng.pick(['rust', 'pipe'])); }
       }
+      for (const put of late) put();
       // the vent boxes, once every pipe of this room is up
       for (let k = 0; k < vents; k++) { const hi = rng.chance(0.5); for (let t = 0; t < 24; t++) {
         const s = rng.int(0, 3), len = wallLen(r, s), a = rng.range(1, len - 1), n = sideNormal(s), wp = (u, c, y) => { const q = wallPoint(r, s, u, c); return V(q[0], area.y + y, q[1]); }; if (r.kind === 'pool' && s === L.pool.side) continue;
@@ -800,11 +808,15 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
   }
   valve(area, p, out, R) {
     const parts = [new THREE.TorusGeometry(R, R * 0.14, 6, 18)]; for (let i = 0; i < 3; i++) { const q = new THREE.CylinderGeometry(R * 0.09, R * 0.09, R * 2, 5); q.rotateZ((i * Math.PI) / 3); parts.push(q); } parts.push(new THREE.SphereGeometry(R * 0.22, 8, 6));
-    const m = new THREE.Mesh(mergeGeometries(parts), this.b.clean.has(area.zone.key) ? mats.dOld : mats.dRed); m.position.copy(p); m.lookAt(p.clone().add(out)); m.castShadow = true; this.group.add(m); this.valves.push({ p: p.clone(), out: out.clone(), m, area, open: true });
+    const m = new THREE.Mesh(mergeGeometries(parts), this.b.clean.has(area.zone.key) ? mats.dOld : mats.dRed); m.position.copy(p); m.lookAt(p.clone().add(out)); m.castShadow = true; this.group.add(m); this.valves.push({ p: p.clone(), out: out.clone(), m, area, open: true }); this.keep(p, out, R * 1.14, 0.04);
   }
+  // Nothing else is put where a wheel or a dial is.
+  keep(p, out, R, d) { const x = Math.abs(out.z) * R + Math.abs(out.x) * d, z = Math.abs(out.x) * R + Math.abs(out.z) * d; this.runs.push({ x0: p.x - x, x1: p.x + x, y0: p.y - R, y1: p.y + R, z0: p.z - z, z1: p.z + z, valve: true }); }
+  // How high a thin upright pipe gets from here before it meets something.
+  climb(p, r, y1) { let y = p.y; while (y + 0.05 < y1 && this.clearBox(p.x - r, y + 0.01, p.z - r, p.x + r, y + 0.05, p.z + r, 0)) y += 0.05; return y + 0.05 < y1 ? y + 0.03 : y1; }
   gauge(area, p, out, R) {
     const g = new THREE.Group(), f = new THREE.Mesh(new THREE.CircleGeometry(R * 0.5, 20), mats.gaugeB), n = new THREE.Mesh(new THREE.BoxGeometry(R * 0.05, R * 0.4, 0.004).translate(0, R * 0.17, 0), mats.red); n.position.z = 0.006; g.add(f, n); g.position.copy(p); g.lookAt(p.clone().add(out)); this.group.add(g);
-    this.gauges.push({ p: p.clone(), out: out.clone(), n, area, v: 1 }); n.rotation.z = 0.2;
+    this.gauges.push({ p: p.clone(), out: out.clone(), n, area, v: 1 }); n.rotation.z = 0.2; this.keep(p, out, 0.09, 0.03);
   }
   sideOf(r, d) { return d.axis === 'x' ? (Math.abs(d.px - r.x1) < 0.01 ? 1 : 0) : Math.abs(d.pz - r.z1) < 0.01 ? 3 : 2; }
   vent(area, s, a, y, out, wp) {
@@ -1038,12 +1050,12 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
     if (first) this.hazards.push({ type: kind === 'rad' ? 'radiation' : 'toxic', x: first.x, y: a.y, z: first.z, r: kind === 'rad' ? 3.6 : 2.3, zone: a.zone });
   }
   p_cabinet(a) {
-    const p = this.place(a, 1.0, 0.5, { wall: true }); if (!p) return;
+    const p = this.place(a, 1.0, 0.5, { wall: true, h: 2.1, ok: (q) => { const f = this.frame(q), [x0, z0, x1, z1] = minmax(f.pt(-0.33, 0, -0.15), f.pt(0.33, 0, -0.02)); return this.clearBox(x0, a.y + 2.07, z0, x1, a.y + CEIL - 0.22, z1, 0); } }) || this.place(a, 1.0, 0.5, { wall: true, h: 2.1 }); if (!p) return;
     const { rng, b } = this, f = this.frame(p);
     f.box('paint', -0.48, 0, -0.22, 0.48, 2.05, 0.2, 'B'); f.box('dark', -0.005, 0.1, 0.2, 0.005, 1.95, 0.206);
     for (const s of [-1, 1]) { f.box('rust', s * 0.06 - 0.012, 0.95, 0.2, s * 0.06 + 0.012, 1.15, 0.235); for (let i = 0; i < 5; i++) f.box('dark', s * 0.25 - 0.13, 0.3 + i * 0.05, 0.198, s * 0.25 + 0.13, 0.32 + i * 0.05, 0.206); }
     f.decal('signVolt', [0.24, 1.5, 0.21], [0, 0, 1], 0.24, 0.24);
-    for (let i = 0; i < 4; i++) f.tube('pipe', [-0.3 + i * 0.2, 2.05, -0.05], [-0.3 + i * 0.2, CEIL, -0.12], 0.022, { seg: 6 });
+    for (let i = 0; i < 4; i++) { const x = -0.3 + i * 0.2, y = this.climb(f.pt(x, 2.06, -0.08), 0.022, a.y + CEIL - 0.21) - a.y; f.tube('pipe', [x, 2.05, -0.05], y > CEIL - 0.22 ? [x, CEIL, -0.12] : [x, y, -0.08], 0.022, { seg: 6 }); }
     const q = { p: f.pt(0, 1.2, 0.26), out: f.dir(0, 0, 1), area: a, live: true }; f.col(-0.5, 0, -0.24, 0.5, 2.05, 0.21, 'duct', { volt: q }); this.voltage.push(q);
     if (rng.chance(0.4)) { q.hum = { type: 'hum', pos: f.pt(0, 1, 0), vol: 0.22 }; this.sounds.push(q.hum); }
   }
@@ -1112,18 +1124,22 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
     const { rng, b, L } = this;
     const warm = [1, 0.72, 0.4], green = [0.62, 0.95, 0.72], cold = [0.7, 0.88, 1], red = [1, 0.16, 0.08];
     const lamp = (zone, x, y, z, col, I, on, flick) => {
-      const r = zone.room, top = y; if (!r.dbl) { // under the beam, not in it; beside a pipe, not in it; never in a hole
+      const r = zone.room, top = y, X0 = x, Z0 = z; let low = 0.32; if (!r.dbl) { // under the beam, not in it; beside a pipe, not in it; never in a hole
         const hs = [...(zone.level ? [] : [...this.floorHoles.values()].filter((h) => h.area.room === r).map((h) => ({ x0: h.x0 - 0.35, x1: h.x1 + 0.35, z0: h.z0 - 0.35, z1: h.z1 + 0.35 }))), ...[...this.ceilHoles.values()].filter((h) => h.area.zone === zone)];
         const fit = (X, Z) => { const u = (X - r.x0) / C, i = Math.round(u), beam = i > 0 && i < r.w && Math.abs(u - i) * C < 0.24; const xx = beam ? r.x0 + i * C : X, yy = beam ? top - 0.2 : top; return xx > r.x0 + 0.5 && xx < r.x1 - 0.5 && Z > r.z0 + 0.5 && Z < r.z1 - 0.5 && !hs.some((h) => xx > h.x0 - 0.35 && xx < h.x1 + 0.35 && Z > h.z0 - 0.35 && Z < h.z1 + 0.35) && this.clearBox(xx - 0.26, yy - 0.38, Z - 0.26, xx + 0.26, yy - 0.04, Z + 0.26, 0.02) ? [xx, yy, Z] : null; };
-        let q = null; for (let k = 0; k < 160 && !q; k++) { const t = k * 2.4, d = k * 0.025; q = fit(x + Math.cos(t) * d, z + Math.sin(t) * d); } if (q) [x, y, z] = q;
+        // where it hung in 1.0.0; a pipe that runs just under it only shortens the cage
+        const over = (X, Z) => hs.some((h) => X > h.x0 - 0.15 && X < h.x1 + 0.15 && Z > h.z0 - 0.15 && Z < h.z1 + 0.15), bar = (X) => { const u = (X - r.x0) / C, i = Math.round(u); return i > 0 && i < r.w && Math.abs(u - i) * C < 0.22; };
+        const tight = (X, Z) => { if (bar(X) || over(X, Z)) return null; for (const l of [0.32, 0.285]) if (!(l < 0.3 && this.collars?.some((c) => Math.abs(c.y - top) < 1 && dist2(c.x, c.z, X, Z) < 0.3)) && this.clearBox(X - 0.11, top - l - 0.008, Z - 0.11, X + 0.11, top - 0.02, Z + 0.11, 0)) { low = l; return [X, top, Z]; } return null; };
+        let q = tight(x, z) || (bar(x) && !over(x, z) ? fit(x, z) : null) || tight(x + 0.25, z) || tight(x - 0.25, z); for (let k = 0; k < 160 && !q; k++) { const t = k * 2.4, d = k * 0.025; q = fit(x + Math.cos(t) * d, z + Math.sin(t) * d); } if (q) [x, y, z] = q;
       }
       b.zone = zone.key;
       b.tube('rust', V(x, y - 0.1, z), V(x, y, z), 0.13, { seg: 12, caps: true }); if (r.kind === 'atrium' && y > CEIL + 1) b.tube('rust', V(x, y - 0.01, z), V(x, TOP - 0.4, z), 0.035, { seg: 8 }); // up to the truss above it
       b.tube(on && !flick ? (col === red ? 'lampRed' : col === warm ? 'lampOn' : 'lampOnG') : 'lampOff', V(x, y - 0.28, z), V(x, y - 0.1, z), 0.07, { seg: 10, caps: true });
-      for (let i = 0; i < 4; i++) { const t = (i / 4) * 6.28; b.tube('rust', V(x + Math.cos(t) * 0.1, y - 0.1, z + Math.sin(t) * 0.1), V(x + Math.cos(t) * 0.09, y - 0.32, z + Math.sin(t) * 0.09), 0.007, { seg: 4 }); }
-      b.torus('rust', V(x, y - 0.32, z), UP, 0.09, 0.008, 12); b.torus('rust', V(x, y - 0.2, z), UP, 0.1, 0.008, 12);
+      for (let i = 0; i < 4; i++) { const t = (i / 4) * 6.28; b.tube('rust', V(x + Math.cos(t) * 0.1, y - 0.1, z + Math.sin(t) * 0.1), V(x + Math.cos(t) * 0.09, y - low, z + Math.sin(t) * 0.09), 0.007, { seg: 4 }); }
+      b.torus('rust', V(x, y - low, z), UP, 0.09, 0.008, 12); b.torus('rust', V(x, y - 0.2, z), UP, 0.1, 0.008, 12);
+      const mesh = V(x, y - 0.19, z); if (!r.dbl) { y = top; if (dist2(x, z, X0, Z0) < 1) (x = X0), (z = Z0); } // the light itself comes from exactly where it did in 1.0.0
       if (on && !flick) zone.lights.push({ x, y: y - 0.35, z, c: col, I });
-      if (flick) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.18, 10), new THREE.MeshBasicMaterial({ color: 0 })); m.position.set(x, y - 0.19, z); this.group.add(m); this.flickers.push({ p: V(x, y - 0.4, z), c: new THREE.Color(...col), mesh: m, zone, v: 0, t: 0 }); }
+      if (flick) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.18, 10), new THREE.MeshBasicMaterial({ color: 0 })); m.position.copy(mesh); this.group.add(m); this.flickers.push({ p: V(x, y - 0.4, z), c: new THREE.Color(...col), mesh: m, zone, v: 0, t: 0 }); }
     };
     for (const zone of this.zones.values()) {
       const r = zone.room, top = zone.y1, col = rng.pick([warm, warm, green, cold]);
