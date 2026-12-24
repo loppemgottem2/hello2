@@ -16,7 +16,7 @@ import { Input } from './input.js';
 import { Guns, GUN } from './guns.js';
 import { MAKE, INV, SCRAPS } from './items.js';
 import { Worker } from './worker.js';
-import { Perils } from './perils.js';
+import { Perils, bigBug, swatBig } from './perils.js';
 import { Net, itemKey } from './net.js';
 import { clamp, damp, dist2, rnd, pickr, Rng } from './util.js';
 
@@ -138,7 +138,7 @@ class Game {
   faceWeb(single = false) { const F = hud.face; F.web(single); this.webK = F.webbed ? 1 : 0; this.s.say(single ? 'strand' : 'faceweb', single ? 'A strand of web sticks to your face' : `Web all over your face. ${input.touch ? 'Press or hold Hit' : 'Click'} to tear it off.`, 6, 'bad'); audio.burst({ f: 2600, dur: 0.4, vol: 0.12 }); }
   // Hands to the face: web comes away in handfuls, filth is wiped, a clump or a stroke at a time.
   faceHands() { const F = hud.face, p = this.pl; if (!F.webbed && !F.filthy) return false; this.hitT = 0.3; p.body.play('eat', 0.32); if (F.webbed) { F.tear(); if (Math.random() < 0.5) F.tear(); audio.burst({ f: rnd(1800, 4200), dur: 0.09, vol: 0.13, wet: 0 }); if (!F.webbed) this.s.log('You claw the last of the web off', 'good'); } else { F.wipe(); audio.burst({ f: 520, dur: 0.18, vol: 0.12, wet: 0, a: 0.05 }); } this.webK = F.webbed ? 1 : 0; return true; }
-  pullWeb(dt) { const F = hud.face; this.webK = F.webbed ? 1 : 0; if (input.hold && this.hitT <= 0 && this.webK && !this.pl.tumble) this.faceHands(); F.update(dt, this.s.time, this.breathFog || 0); }
+  pullWeb(dt) { const F = hud.face; this.webK = F.webbed ? 1 : 0; if (input.hold && this.hitT <= 0 && !(this.pl.tumble > 0)) { if (this.webK) this.faceHands(); else if (!this.pl.armed && !this.noHands && !this.s.dead) { if (F.filthy) this.faceHands(); else this.wipeWet(); } } F.update(dt, this.s.time, this.breathFog || 0); }
   // ---- fire and things that go bang
   addFire(x, y, z, r, life) { const L = this.w.hazards; if (L.filter((h) => h.type === 'fire' && !h.dead).length > 5 || L.some((h) => h.type === 'fire' && !h.dead && Math.abs(h.y - y) < 1 && dist2(h.x, h.z, x, z) < 0.6)) return; L.push({ type: 'fire', x, y, z, r, life, max: life, zone: this.w.zoneAt(x, y + 0.5, z) }); }
   // Something hot at p. It may catch.
@@ -240,9 +240,9 @@ class Game {
   spotAt(r) { return this.w.spotAt(r); }
   hit() {
     if (this.pl.armed && this.pl.tumble <= 0 && !hud.face.webbed) { this.guns.shoot(); return; }
-    if (this.hitT > 0 || this.pl.tumble > 0) return; if (this.noHands) { this.hitT = 0.5; this.s.say('noh', 'Both your hands are broken', 4, 'bad'); return; } if (this.faceHands() || this.unleech()) return; const rider = this.w.critters.find((c) => c.rider && !c.dead); if (rider) { this.hitT = 0.4; this.pl.body.play('hit', 0.3); shove(rider, this); this.s.log('You knock the spider off', 'good'); audio.burst({ f: 700, dur: 0.1, vol: 0.2 }); return; } this.hitT = 0.42 / this.deft; this.stat.hits++; const { pl, s, w } = this; pl.body.play('hit', 0.38 / this.deft); s.raw('energy', 2.4);
-    audio.burst({ f: 700, dur: 0.12, vol: 0.05, a: 0.05, wet: 0 }); setTimeout(() => {
-      if (g !== this || s.dead) return; for (const h of w.hazards) if ((h.type === 'mosq' || h.type === 'flies') && dist2(h.x, h.z, pl.pos.x, pl.pos.z) < 1.8) { h.scatter = 6; s.say('swat', 'You swat them away for now', 6); }
+    if (this.hitT > 0 || this.pl.tumble > 0) return; if (this.noHands) { this.hitT = 0.5; this.s.say('noh', 'Both your hands are broken', 4, 'bad'); return; } if (this.faceHands() || this.unleech()) return; const rider = this.w.critters.find((c) => c.rider && !c.dead); if (rider) { this.hitT = 0.4; this.pl.body.play('hit', 0.3); shove(rider, this); this.s.log('You knock the spider off', 'good'); audio.burst({ f: 700, dur: 0.1, vol: 0.2 }); return; } if (this.wipeWet()) return; this.hitT = 0.42 / this.deft; this.stat.hits++; const { pl, s, w } = this; pl.body.play('hit', 0.38 / this.deft); s.raw('energy', 2.4);
+    const bug0 = bigBug(this); audio.burst({ f: 700, dur: 0.12, vol: 0.05, a: 0.05, wet: 0 }); setTimeout(() => {
+      if (g !== this || s.dead) return; const bug = bug0 || bigBug(this); if (bug) { swatBig(bug, this); return; } for (const h of w.hazards) if ((h.type === 'mosq' || h.type === 'flies') && dist2(h.x, h.z, pl.pos.x, pl.pos.z) < 1.8) { h.scatter = 6; s.say('swat', 'You swat them away for now', 6); }
       if (this.hitPeril(pl.eyePos, pl.fwd, 1.9, 0.3)) return; let c0 = null; for (const c of w.critters) { if (c.dead || c.held || c.in || c.pup?.f === 2) continue; const d = V(c.x - pl.eyePos.x, c.y + (c.type === 'rat' ? 0.1 : 0.03) - pl.eyePos.y, c.z - pl.eyePos.z), l = d.length(); if (l < 2.5 && d.divideScalar(l).dot(pl.fwd) > (l < 1.2 ? 0.8 : 0.93)) c0 = c; } for (const k of w.crowds || []) { const q = this.aim(2.2); if (q && k.squash(q.p, 0.24)) { audio.burst({ f: 600, dur: 0.1, vol: 0.3 }); return; } } if (c0) { c0.hp--; audio.burst({ f: 480, dur: 0.1, vol: 0.4 }); if (c0.hp <= 0) killCritter(c0, w, this); else { c0.d.negate(); c0.mad = false; c0.flee = 1.2; c0.away = V(c0.x - pl.pos.x, 0, c0.z - pl.pos.z); c0.bite = 2; if (c0.type === 'rat') audio.squeak(c0, 0.2); } return; } if (this.smack()) return; const box = this.pl.eyePos;
       for (const h of w.hazards) if (h.type === 'web' && !h.done && webAim(h, pl)) { if (Math.random() < 0.3) clearWeb(h, this); else tearWeb(h, this, webAim(h, pl)); s.say('tear', h.done ? 'The rest of the web comes down' : 'You tear a piece out of the web', 2); return; } else if (h.type === 'eggs' && !h.dead) { const d = V(h.x - box.x, h.y - box.y, h.z - box.z), l = d.length(); if (l < 2.4 && d.divideScalar(l).dot(pl.fwd) > 0.9) { this.burstEggs(h); return; } }
       if (this.ent.state === 'hunt' && this.ent.pos.distanceTo(pl.pos) < 2) { audio.burst({ f: 180, dur: 0.2, vol: 0.5, brown: true, type: 'lowpass' }); s.say('nope', 'Your fist sinks into it. It does not care.', 4, 'bad'); return; }

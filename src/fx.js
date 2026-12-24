@@ -80,9 +80,9 @@ export class Post {
       fragmentShader: `uniform sampler2D t; uniform vec2 d; uniform float k; varying vec2 vUv;
         vec3 s(vec2 o) { vec3 c = min(texture2D(t, vUv + o).rgb, vec3(12.0)); if (k > 0.0) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(k, k * 2.6, l); } return c; }
         void main() { vec3 c = s(vec2(0.0)) * 0.227 + (s(d * 1.385) + s(-d * 1.385)) * 0.316 + (s(d * 3.231) + s(-d * 3.231)) * 0.0703; gl_FragColor = vec4(c, 1.0); }` });
-    this.u = { t: { value: this.main.texture }, bl: { value: this.b.texture }, uT: U.uTime, res: { value: new THREE.Vector2() }, hurt: { value: 0 }, low: { value: 0 }, blurry: { value: 0 }, warp: { value: 0 }, under: { value: 0 }, black: { value: 1 }, sick: { value: 0 }, mind: { value: 0 }, eye: { value: 0 }, trip: { value: 0 }, murk: { value: 0 }, wet: { value: 0 }, muck: { value: 0 }, gain: { value: 1.25 } };
+    this.u = { t: { value: this.main.texture }, bl: { value: this.b.texture }, uT: U.uTime, res: { value: new THREE.Vector2() }, hurt: { value: 0 }, low: { value: 0 }, blurry: { value: 0 }, warp: { value: 0 }, under: { value: 0 }, black: { value: 1 }, sick: { value: 0 }, mind: { value: 0 }, eye: { value: 0 }, trip: { value: 0 }, murk: { value: 0 }, wet: { value: 0 }, muck: { value: 0 }, stroke: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 1)) }, gain: { value: 1.25 } };
     this.fin = new THREE.ShaderMaterial({ depthTest: false, uniforms: this.u, vertexShader: VS,
-      fragmentShader: `uniform sampler2D t; uniform sampler2D bl; uniform float uT, hurt, low, blurry, warp, under, black, sick, mind, eye, trip, murk, gain, wet, muck; uniform vec2 res; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D t; uniform sampler2D bl; uniform float uT, hurt, low, blurry, warp, under, black, sick, mind, eye, trip, murk, gain, wet, muck; uniform vec4 stroke[3]; uniform vec2 res; varying vec2 vUv;
         float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -96,7 +96,7 @@ export class Post {
           uv += warp * 0.03 * vec2(sin(uv.y * 9.0 + uT * 1.3) + 0.5 * sin(uv.y * 23.0 - uT * 2.1), cos(uv.x * 8.0 + uT * 1.1));
           uv += warp * c * 0.12 * sin(uT * 0.8 + r * 7.0);
           uv += under * 0.006 * vec2(sin(uv.y * 14.0 + uT * 1.7), cos(uv.x * 12.0 + uT * 1.4));
-          float wz = 0.0, wg = 0.0; if (wet > 0.015) { vec2 p = vec2(vUv.x * res.x / res.y, vUv.y); wz = lens(p); vec2 G = vec2(lens(p + vec2(0.0016, 0.0)) - wz, lens(p + vec2(0.0, 0.0016)) - wz) / 0.0016; wg = min(length(G), 2.0); G /= max(1.0, length(G) / 1.6); uv += G * 0.045 * vec2(res.y / res.x, 1.0); }
+          float wz = 0.0, wg = 0.0; if (wet > 0.015) { vec2 p = vec2(vUv.x * res.x / res.y, vUv.y); wz = lens(p); vec2 G = vec2(lens(p + vec2(0.0016, 0.0)) - wz, lens(p + vec2(0.0, 0.0016)) - wz) / 0.0016; wg = min(length(G), 2.0); G /= max(1.0, length(G) / 1.6); float keep = 1.0; for (int k = 0; k < 3; k++) if (stroke[k].z > 0.0) { float x = stroke[k].w > 0.0 ? vUv.x : 1.0 - vUv.x, y = abs(vUv.y - stroke[k].x + 0.09 * (x - 0.5) * (x - 0.5) * 4.0 + 0.02 * vn(vec2(vUv.x * 9.0, vUv.y * 60.0))); keep *= 1.0 - stroke[k].z * smoothstep(0.21, 0.15, y) * smoothstep(stroke[k].y, stroke[k].y - 0.1, x); } wz *= keep; wg *= keep; G *= keep; uv += G * 0.045 * vec2(res.y / res.x, 1.0); }
           uv = clamp(uv, 0.001, 0.999);
           float ca = 0.0011 + 0.006 * warp + 0.004 * hurt + 0.003 * mind; vec2 o = c * r * ca * 3.0;
           vec3 col = vec3(texture2D(t, uv + o).r, texture2D(t, uv).g, texture2D(t, uv - o).b);

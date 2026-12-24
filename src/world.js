@@ -64,6 +64,8 @@ export class World {
     const a = this.L.atrium, r = this.L.rooms[a.room];
     return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && Math.hypot(x - a.cx, z - a.cz) >= a.R;
   }
+  // Does this door lead onto the open grating above the pool? Nothing wet stays on that.
+  grating(d) { return d.level === 1 && (this.L.rooms[d.a].kind === 'pool' || this.L.rooms[d.b].kind === 'pool'); }
   // Over the hole where a step used to be?
   gap(x, z, y, near = 0.5) { for (const st of this.L.stairs) for (const s of st.steps) if ((s.gone || s.wk?.broken) && x > s.x0 - 0.08 && x < s.x1 + 0.08 && z > s.z0 - 0.08 && z < s.z1 + 0.08 && Math.abs(y - s.y) < near) return s; return null; }
   groundAt(x, z, feet, step = 0.45, wide = 0.16, ease = 0) { // ease: how forgiving a stair is to somebody who jumped for it

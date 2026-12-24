@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mats } from './textures.js';
+import { WATER_Y } from './layout.js';
 import { MAKE } from './items.js';
 import { Crowd, killCritter } from './critters.js';
 import { roachGeo, bat } from './bugs.js';
@@ -116,6 +117,15 @@ function shards(w, p, f) {
 // ---- the bat
 const wake = (h, g, quiet) => { if (h.st !== 'hang') return; h.st = 'fly'; h.t = rnd(25, 45); h.dive = rnd(3, 7); h.p.y -= 0.18; h.v.set(rnd(-1, 1), -0.6, rnd(-1, 1)); g.a.burst({ f: 900, dur: 0.3, vol: 0.3, pos: h.p }); if (!quiet) { g.net?.tell('trap', { i: h.hid, k: 'wake' }); g.rare('bat'); g.s.say('bat1', 'Something lets go of the ceiling', 60, 'bad'); } };
 function downBat(h, g, quiet) { if (h.done) return; h.done = true; if (!quiet) { g.net?.tell('trap', { i: h.hid, k: 'smash' }, true); g.s.log('The bat drops out of the air', 'good'); } g.a.tone({ f: 6200, f2: 3000, dur: 0.18, vol: 0.12, pos: h.p }); const m = h.mesh; let v = 0; m.fold(0.55); g.soon.push(() => g.w.anims.push((dt) => { v += 9.8 * dt; m.position.y -= v * dt; m.rotation.x += dt * 5; const f = g.w.groundAt(m.position.x, m.position.z, m.position.y + 0.05, 0.05).y; if (m.position.y > f + 0.03) return m.position.y < -30; m.position.y = f + 0.03; m.rotation.set(Math.PI, rnd(6), 0); return true; })); }
+// ---- the big mosquito: a punch that lands on it kills it, and what falls can be eaten
+export function bigBug(g, max = 1.75) { const e = g.pl.eyePos, f = g.pl.fwd; return g.w.hazards.find((h) => { if (!h.big || h.type !== 'mosq' || h.done || !h.m) return false; const q = h.m.position.clone().sub(e), t = q.dot(f); return t > 0.05 && t < max && q.lengthSq() - t * t < 0.11 * 0.11 && g.w.clear(e, h.m.position); }); }
+export function swatBig(h, g, quiet) {
+  if (h.done || !h.m) return; h.done = h.gone = true; h.loop?.gain(0); const m = h.m, w = g.w, p = m.position; if (!quiet) { if (h.hid !== undefined) g.net?.tell('trap', { i: h.hid, k: 'smash' }, true); g.s.log('You crush the mosquito in the air', 'good'); }
+  g.a.burst({ f: 520, dur: 0.09, vol: 0.4, pos: p.clone() }); g.fx.puff(p, 3, { r: 0.24, gr: 0.02, b: 0.02, a: 0.5, s1: 0.1 }); m.wings.forEach((q, i) => (q.rotation.z = (i ? -1 : 1) * 1.1)); let v = 0;
+  g.soon.push(() => w.anims.push((dt) => {
+    v = Math.min(v + 9.8 * dt, 5); p.y -= v * dt; m.rotation.x += dt * 6; const Z = w.zoneAt(p.x, p.y + 0.1, p.z); let f = w.groundAt(p.x, p.z, p.y + 0.05, 0.05).y; if (Z?.flood) f = Math.max(f, Z.y0 + Z.flood); if (f < -1) f = Math.max(f, WATER_Y); if (p.y > f + 0.02) return p.y < -30;
+    p.y = f; m.rotation.set(0, rnd(6), Math.PI); m.updateMatrixWorld(true); p.y += f + 0.004 - new THREE.Box3().setFromObject(m, true).min.y; const o = { kind: 'item', nid: h.hid !== undefined ? `mq${h.hid}` : undefined, pos: V(p.x, f + 0.03, p.z), r: 0.24, mesh: m, hold: 0.8, act: 'eat', label: () => 'Eat the mosquito', use: () => { g.take(o); g.eat(3, { gut: 0.12 }, 'It crunches, and then it bursts. Some of that blood was yours.', { mental: 8, infection: 5 }, 'Eating a mosquito', 0.2); } }; w.interactables.push(o); return true; }));
+}
 function flap(h, g, dt, d) {
   if (h.done) return; const { w, pl, s, a } = g, m = h.mesh, e = pl.eyePos, near = h.p.distanceTo(e), R = h.area.room; if (h.st === 'hang') { m.position.copy(h.p); m.rotation.set(0, h.hid || 0, 0); m.hang(s.time); if (!g.watch && near < 4.2 && Math.random() < dt * (pl.running ? 1.1 : near < 2.6 ? 0.45 : 0.1)) wake(h, g); return; }
   h.t -= dt; h.dive -= dt; h.bite -= dt; h.turn = (h.turn || 0) - dt; const same = g.zone === h.area.zone && !g.watch && !s.dead && !pl.under; if (h.turn <= 0) { h.turn = rnd(0.25, 0.8); h.to = V(rnd(R.x0 + 0.7, R.x1 - 0.7), rnd(h.area.y + 1.3, h.top - 0.4), rnd(R.z0 + 0.7, R.z1 - 0.7)); } if (h.dive <= 0) { h.dive = rnd(4, 9); if (same) h.swoop = 1.6; }
@@ -124,4 +134,4 @@ function flap(h, g, dt, d) {
   m.position.copy(h.p); m.position.y += Math.sin(s.time * 24) * 0.02; m.rotation.set(0, Math.atan2(-h.v.x, -h.v.z), clamp(h.v.x * 0.1, -0.4, 0.4)); m.flap(s.time); if (Math.random() < dt * 9) a.burst({ f: rnd(500, 900), dur: 0.05, vol: 0.09, pos: h.p }); if (Math.random() < dt * 1.6) a.tone({ f: rnd(6500, 8200), f2: 5200, dur: 0.05, vol: 0.05, pos: h.p });
 }
 // What a friend did to one of these.
-export function perilSprung(h, g, k, late) { if (h.type === 'bat') { if (k === 'wake') wake(h, g, true); else if (late) { h.done = true; h.mesh.visible = false; } else downBat(h, g, true); return true; } if (h.type === 'flask') { smash(h, g, true); return true; } return false; }
+export function perilSprung(h, g, k, late) { if (h.type === 'mosq') { if (late) { h.done = h.gone = true; if (h.m) h.m.visible = false; } else swatBig(h, g, true); return true; } if (h.type === 'bat') { if (k === 'wake') wake(h, g, true); else if (late) { h.done = true; h.mesh.visible = false; } else downBat(h, g, true); return true; } if (h.type === 'flask') { smash(h, g, true); return true; } return false; }

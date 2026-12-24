@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dist2, rnd, Rng } from './util.js';
 import { mats } from './textures.js';
+import { bigBug } from './perils.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), N2 = 'float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }';
 
@@ -49,7 +50,7 @@ export function runTo(w, R, o, A, dir, y, min, max) {
 
 // Pools that lie right in a doorway.
 export function doorPools(w, skin, haz) {
-  const R = new Rng((w.L.seed | 0) * 41 + 9), ds = R.shuffle(w.L.doors.filter((d) => !d.sill && !d.secret && !d.drown && d.a !== w.L.spawn && d.b !== w.L.spawn)); let n = R.int(1, 3);
+  const R = new Rng((w.L.seed | 0) * 41 + 9), ds = R.shuffle(w.L.doors.filter((d) => !d.sill && !d.secret && !d.drown && !w.grating(d) && d.a !== w.L.spawn && d.b !== w.L.spawn)); let n = R.int(1, 3);
   for (const d of ds) {
     if (!n) break; const y = d.level ? w.areas.find((a) => a.room.id === d.a && a.level === d.level)?.y : 0; if (y === undefined) continue; const ax = d.axis === 'x', P = (u, v) => (ax ? [d.px + v, d.pz + u] : [d.px + u, d.pz + v]), za = w.zoneAt(...((p) => [p[0], y + 1, p[1]])(P(0, 0.6))), zb = w.zoneAt(...((p) => [p[0], y + 1, p[1]])(P(0, -0.6)));
     if (!za || !zb || [za, zb].some((z) => z.flood || z.shallow || ['drowned', 'frozen', 'burnt', 'stream', 'falls'].includes(z.is)) || [0.5, 1.1, -0.5, -1.1].some((v) => Math.abs(w.groundAt(...P(0, v), y + 0.3).y - y) > 0.05)) continue; n--;
@@ -61,8 +62,20 @@ export function doorPools(w, skin, haz) {
 
 export const Water = {
   // k: how much lands on the eyes now. muck: 1 for sewage, 0 for clean water, which washes the rest off.
-  lensWet(k, muck = 0) { this.lens = Math.min(1, (this.lens || 0) + k); this.muck = clamp((this.muck || 0) + (muck ? k * 1.5 : -k * 1.3)); },
-  lensTick(dt, u, under) { const F = this.hud.face; if (F.rinsed) { F.rinsed = false; this.lensWet(0.6); } if (this.lensUnder && !under) this.lensWet(0.85); this.lensUnder = under; this.lens = Math.max(0, (this.lens || 0) - dt * (0.05 + 0.12 * (this.lens || 0))); if (!this.lens) this.muck = 0; u.wet.value = under ? 0 : damp(u.wet.value, this.lens, 9, dt); u.muck.value = this.muck || 0; },
+  lensWet(k, muck = 0) { for (const q of this.strokes || []) if (q) q.k = Math.max(0, q.k - k * 2.2); this.lens = Math.min(1, (this.lens || 0) + k); this.muck = clamp((this.muck || 0) + (muck ? k * 1.5 : -k * 1.3)); },
+  // Something in front of you worth a punch comes before a wet face.
+  busyFront() {
+    const { pl, w } = this, e = pl.eyePos, f = pl.fwd, to = (x, y, z, r, k) => { const d = V(x - e.x, y - e.y, z - e.z), l = d.length(); return l < r && d.dot(f) > l * k; }; if (bigBug(this, 2.2)) return true;
+    if (this.ent.state === 'hunt' && this.ent.pos.distanceTo(pl.pos) < 3.5) return true; if (this.someone?.()) return true;
+    if (w.critters.some((c) => !c.dead && !c.held && !c.in && to(c.x, c.y + 0.05, c.z, 2.5, 0.8)) || w.hazards.some((h) => !h.done && (h.type === 'bat' ? to(h.p.x, h.p.y, h.p.z, 2.5, 0.7) : (h.type === 'web' || h.type === 'eggs' && !h.dead) && to(h.x, h.type === 'web' ? e.y : h.y, h.z, 2.4, 0.8)))) return true;
+    const r = this.aim(2.8), c = r?.c; return !!c && !!(c.boards || c.door?.lock || c.volt || c.bucket || c.weak || c.barrel?.kind === 'boom' || this.spotAt(r) || (w.panel && !w.powerCut && r.p.distanceTo(w.panel.p) < 0.6));
+  },
+  // A hand across the eyes takes the drops with it, a stroke at a time.
+  wipeWet() {
+    if (!(this.lens > 0.05) || this.lensUnder || this.busyFront()) return false; this.hitT = 0.3; this.pl.body.play('eat', 0.32); this.lens = Math.max(0, this.lens * 0.8 - 0.26); if (this.lens < 0.08) this.lens = 0;
+    const L = (this.strokes ??= []), n = (this.strokeN = ((this.strokeN ?? -1) + 1) % 3); L[n] = { y: [0.62, 0.32, 0.86][n] + rnd(-0.05, 0.05), x: 0, k: 1, d: Math.random() < 0.5 ? 1 : -1 }; this.a.burst({ f: 620, dur: 0.18, vol: 0.12, wet: 0, a: 0.05 }); return true;
+  },
+  lensTick(dt, u, under) { const F = this.hud.face; if (F.rinsed) { F.rinsed = false; this.lensWet(0.6); } if (this.lensUnder && !under) this.lensWet(0.85); this.lensUnder = under; this.lens = Math.max(0, (this.lens || 0) - dt * (0.05 + 0.12 * (this.lens || 0))); if (!this.lens) this.muck = 0; u.wet.value = under ? 0 : damp(u.wet.value, this.lens, 9, dt); u.muck.value = this.muck || 0; for (let i = 0; i < 3; i++) { const q = this.strokes?.[i], v = u.stroke.value[i]; if (!q || q.k <= 0) { v.z = 0; continue; } q.x = Math.min(1.2, q.x + dt * 6); q.k = this.lens || u.wet.value > 0.015 ? q.k : 0; v.set(q.y, q.x, q.k, q.d); } },
   // Head back, mouth open, under a leak.
   gulp(n, drop) {
     const s = this.s; if (this.gagT > s.time) return; this.gulped = (this.gulped || 0) + n; s.raw('thirst', -n * 5); this.gut.pee = Math.min(99, this.gut.pee + n * 1.6); if (drop || s.time > (this.gulpN || 0)) { this.gulpN = s.time + 0.9; this.a.swallow(); } s.say('rainm', 'You catch the water in your mouth. It tastes of rust.', 25, 'good'); if (Math.random() < n * 0.006) this.ill({ gut: 1 });
