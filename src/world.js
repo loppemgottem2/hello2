@@ -16,6 +16,8 @@ const WT = 0.125; // half wall thickness
 const SIDE_ROT = [1, 3, 0, 2];
 const G = 2; // collider grid size
 
+// Near one end of something long, so that there is length left for a body.
+const end = (v, a, b) => (v < 0 ? -1 : 1) * (a + Math.min(1, Math.abs(v) / 0.5) * (b - a));
 export class World {
   constructor(scene, L) {
     this.scene = scene; this.L = L; this.rng = L.rng;
@@ -145,7 +147,15 @@ export class World {
   // The rooms you can get to without opening a hidden wall or a room full of water.
   open(from) {
     const L = this.L, k = (r, l) => r * 2 + (L.rooms[r].dbl && L.rooms[r].kind !== 'atrium' ? 0 : l), seen = new Set([k(from, 0)]), at = L.atrium.room; for (let more = true; more;) { more = false; for (const d of L.doors) { if (d.door?.secretly || d.door?.drown) continue; const a = k(d.a, d.level), b = k(d.b, d.level); if (seen.has(a) !== seen.has(b)) { seen.add(a); seen.add(b); more = true; } } if (seen.has(at * 2) !== seen.has(at * 2 + 1)) { seen.add(at * 2); seen.add(at * 2 + 1); more = true; } } return seen; }
-  hides() { const o = this.open(this.L.spawn), L = this.L; return this.spots.filter((s) => s.room.id !== L.spawn && (o.has(s.room.id * 2 + s.level) || o.has(s.room.id * 2)) && this.hidden(s) && this.canReach(s)); }
+  // Its head stays above water: not down in the pool, though a flooded room is fine.
+  sunk(s) { return s.type === 'drain' || (s.zone.flood > 0 && s.pos.y < s.zone.y0 + s.zone.flood); }
+  hides() { const o = this.open(this.L.spawn), L = this.L; return this.spots.filter((s) => s.room.id !== L.spawn && !this.sunk(s) && (o.has(s.room.id * 2 + s.level) || o.has(s.room.id * 2)) && this.hidden(s) && this.canReach(s)); }
+  // Where it goes next: down the holes in pipes more often than anywhere, always looking out into the room. Now and then it does not care and lies on an open shelf.
+  pickHide(rnd, not) {
+    const all = this.hides(), O = this.open(this.L.spawn), seen = this.spots.filter((s) => s.shelf && !s.open && !this.sunk(s) && s.room.id !== this.L.spawn && (O.has(s.room.id * 2 + s.level) || O.has(s.room.id * 2)) && !this.hidden(s) && this.canReach(s)), ok = (l) => l.filter((s) => !not || !not(s)), a = ok(all), b = ok(seen);
+    if (b.length && (!a.length || rnd() < 0.16)) return b[(rnd() * b.length) | 0]; if (!a.length) return null; const per = {}; for (const s of a) per[s.type] = (per[s.type] || 0) + 1;
+    const wt = a.map((s) => ({ pipe: 2.6, ceiling: 0.7, vent: 0.9, tank: 1, locker: 0.7, drain: 0.6, cave: 1, nook: 1.2 }[s.type] || 0.5) / per[s.type]); let r = rnd() * wt.reduce((p, q) => p + q, 0); for (let i = 0; i < a.length; i++) if ((r -= wt[i]) <= 0) return a[i]; return a[a.length - 1];
+  }
   // Really out of sight: shut away or down a hole, or at least not something you see from the doorway.
   hidden(s) {
     if (s.hid !== undefined) return s.hid; if (s.cover || ['pipe', 'vent', 'tank', 'drain', 'ceiling', 'locker'].includes(s.type)) return (s.hid = true);
@@ -402,10 +412,10 @@ export class World {
   edgePt(h, i, y) { const t = (i / 28) * Math.PI * 2, c = Math.cos(t), q = Math.sin(t), hx = (h.x1 - h.x0) / 2, hz = (h.z1 - h.z0) / 2, m = 1 / Math.max(Math.abs(c) / hx, Math.abs(q) / hz); return [V(h.x + c * m, y, h.z + q * m), V(h.x + c * m * h.k[i], y, h.z + q * m * h.k[i])]; }
   rim(h, mat, y, up) { for (let i = 0; i < 28; i++) { const [a, c] = this.edgePt(h, i, y), [e, f] = this.edgePt(h, i + 1, y); this.b.poly(mat, [a, e, f, c], V(0, up ? 1 : -1, 0)); } }
   rimWall(h, y0, y1) { for (let i = 0; i < 28; i++) { const a = this.edgePt(h, i, y0)[1], c = this.edgePt(h, i + 1, y0)[1], n = V(h.x - a.x, 0, h.z - a.z).normalize(); this.b.poly('concrete', [a, c, c.clone().setY(y1), a.clone().setY(y1)], n); } }
-  holeSides(mat, h, y0, y1) {
+  holeSides(mat, h, y0, y1, open = -1) { // open: the one side left out, 0-3 = x0 x1 z0 z1
     const { b } = this, W = h.x1 - h.x0, D = h.z1 - h.z0, dy = y1 - y0;
-    b.face(mat, V(h.x0, y0, h.z1), V(0, 0, -1), UP, D, dy); b.face(mat, V(h.x1, y0, h.z0), V(0, 0, 1), UP, D, dy);
-    b.face(mat, V(h.x0, y0, h.z0), V(1, 0, 0), UP, W, dy); b.face(mat, V(h.x1, y0, h.z1), V(-1, 0, 0), UP, W, dy);
+    if (open !== 0) b.face(mat, V(h.x0, y0, h.z1), V(0, 0, -1), UP, D, dy); if (open !== 1) b.face(mat, V(h.x1, y0, h.z0), V(0, 0, 1), UP, D, dy);
+    if (open !== 2) b.face(mat, V(h.x0, y0, h.z0), V(1, 0, 0), UP, W, dy); if (open !== 3) b.face(mat, V(h.x1, y0, h.z1), V(-1, 0, 0), UP, W, dy);
   }
   doorOn(level, axis, x, z) { return this.L.doors.find((d) => d.level === level && d.axis === axis && d.x === x && d.z === z); }
   wallFace(zone, r, level, s, x0, z0, x1, z1, nb) {
@@ -703,7 +713,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       const at = (dt, da, q) => ({ t: t - L0 + dt, ang: ang + da, ...q });
       const holes = kind === 'ragged' ? [at(0, 0, { size: rng.range(0.16, 0.23) })] : kind === 'rip' ? [at(0, 0, { size: 0.15, long: rng.range(2.2, 3.4), thin: 0.75, rot: rng.range(-0.35, 0.35) })] : kind === 'twin' ? [at(-0.2, 0.12, { size: 0.13 }), at(0.17, -0.25, { size: 0.11, long: 1.5 }), at(0.5, 0.3, { size: 0.045 })] : [at(0, 0, { size: 0.12, rot: 0.6, long: 1.3 }), ...Array.from({ length: 6 }, () => at(rng.range(-0.5, 0.5), rng.range(-0.8, 0.8), { size: rng.range(0.025, 0.06) }))];
       torn(L0, t + 1.1, holes, { t: 1.1, ang, size: 0.32, long: kind === 'rip' ? 1.6 : 1.1 }, 0.045);
-      const pos = p0.clone().addScaledVector(d, t); c.spot = this.addSpot({ type: 'pipe', area, pos, face: dir, scale: r / 0.42, r: r + 0.15, high: p0.y - area.y > 2 });
+      const two = kind === 'twin', pos = p0.clone().addScaledVector(d, t + (two ? 0.17 : 0)), look = two ? UP.clone().multiplyScalar(Math.cos(ang - 0.25)).addScaledVector(v, Math.sin(ang - 0.25)) : dir; c.spot = this.addSpot({ type: 'pipe', area, pos, face: look,  scale: r / 0.42, r: r + 0.15, high: p0.y - area.y > 2, axis: d.clone(), rad: r });
     } else if (len > 2.4 && rng.chance(0.42)) { // damage too small to hide in
       const t = rng.range(0.7, len - 1.7), ang = angOf(outward(rng.range(-1.3, 0.4))), kind = rng.pick(['dots', 'rips', 'dots', 'split']), hs = [], n = kind === 'dots' ? rng.int(2, 7) : kind === 'rips' ? rng.int(2, 3) : 1;
       for (let i = 0; i < n; i++) hs.push(kind === 'dots' ? { t: rng.range(0.15, 0.85), ang: ang + rng.range(-0.7, 0.7), size: rng.range(0.014, 0.045) } : kind === 'rips' ? { t: rng.range(0.25, 0.75), ang: ang + (i - 1) * 0.4 + rng.range(-0.1, 0.1), size: rng.range(0.04, 0.06), long: rng.range(2, 3.4), thin: 0.6, rot: rng.range(-0.5, 0.5) } : { t: 0.5, ang, size: 0.07, long: 4.2, thin: 0.5, rot: rng.range(-0.15, 0.15) });
@@ -736,7 +746,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
         if (big < 2 && rng.chance(pBig) && len > 3 && !area.duct?.some((q) => q < 2 !== s < 2)) {
           const rad = rng.range(0.32, 0.46), y = Math.min(rng.range(2.95, 3.4), top - area.y - rad - 0.15);
           this.bigPipe(area, wp(0, rad + 0.28, y), wp(len, rad + 0.28, y), rad, out, !spawnRoom && rng.chance(0.26), rng.pick(['pipe', 'rust', 'rust', 'paintRed', 'pipeOld']));
-          if (!spawnRoom && len > 3 && top - area.y - y - rad > 0.4 && rng.chance(0.3)) { const c = this.cols.at(-1); if (c.pipe && !c.spot) { const q = rng.range(0.7, len - 0.7); c.spot = this.addSpot({ type: 'nook', area, pos: wp(q, rad + 0.2, y + rad + 0.17), face: out.clone().multiplyScalar(0.75).add(V(0, -0.66, 0)).normalize(), r: 0.55, scale: 0.8, high: true }); } }
+          if (!spawnRoom && len > 3 && top - area.y - y - rad > 0.4 && rng.chance(0.3)) { const c = this.cols.at(-1); if (c.pipe && !c.spot) { const q = rng.range(0.7, len - 0.7); c.spot = this.addSpot({ type: 'nook', area, pos: wp(q, rad + 0.2, y + rad + 0.17), face: out.clone().multiplyScalar(0.75).add(V(0, -0.66, 0)).normalize(), r: 0.55, scale: 0.8, high: true, pose: 'lie', axis: wp(q < len / 2 ? 1 : 0, 0, 0).sub(wp(q < len / 2 ? 0 : 1, 0, 0)), low: 0.17, hang: 0.42 }); } }
           for (let a = 0.8; a < len; a += 2.8) { const A = wp(a, 0.1, y + rad + 0.1), Z = wp(a, rad * 2 + 0.4, y + rad + 0.1); b.tube('rust', A, Z, 0.03, { seg: 4 }); this.runs.push({ x0: Math.min(A.x, Z.x) - 0.03, x1: Math.max(A.x, Z.x) + 0.03, y0: A.y - 0.03, y1: A.y + 0.03, z0: Math.min(A.z, Z.z) - 0.03, z1: Math.max(A.z, Z.z) + 0.03 }); }
           big++; area.tallBlock.add(s);
         } else if (rng.chance(0.4) && !corridor && len > 3 && (() => { const A = wp(0, 0.2, 3.1), Z = wp(len, 0.8, 3.6); return this.clearBox(Math.min(A.x, Z.x), A.y, Math.min(A.z, Z.z), Math.max(A.x, Z.x), Z.y, Math.max(A.z, Z.z), 0.03, 'duct'); })()) { // square ventilation duct, never through a pipe; two of them may meet in a corner
@@ -747,7 +757,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
             else { b.tube('rust', wp(a, WT, y - 0.03), wp(a, 0.83, y - 0.03), 0.02, { seg: 6 }); b.tube('rust', wp(a, WT, y + 1.15), wp(a, 0.8, y + 0.52), 0.014, { seg: 5 }); } }
           b.box('paint', Math.min(A.x, Z.x), A.y, Math.min(A.z, Z.z), Math.max(A.x, Z.x), Z.y, Math.max(A.z, Z.z));
           this.col(Math.min(A.x, Z.x), A.y, Math.min(A.z, Z.z), Math.max(A.x, Z.x), Z.y, Math.max(A.z, Z.z), 'duct', { noFloor: true });
-          if (!spawnRoom && rng.chance(0.4)) { const q = rng.pick([0.7, len - 0.7]); this.cols.at(-1).spot = this.addSpot({ type: 'nook', area, pos: wp(q, 0.46, y + 0.71), face: out.clone().multiplyScalar(0.75).add(V(0, -0.66, 0)).normalize(), r: 0.6, scale: 0.85, high: true }); }
+          if (!spawnRoom && rng.chance(0.4)) { const q = rng.pick([0.7, len - 0.7]); this.cols.at(-1).spot = this.addSpot({ type: 'nook', area, pos: wp(q, 0.46, y + 0.71), face: out.clone().multiplyScalar(0.75).add(V(0, -0.66, 0)).normalize(), r: 0.6, scale: 0.85, high: true, pose: 'lie', axis: wp(q < len / 2 ? 1 : 0, 0, 0).sub(wp(q < len / 2 ? 0 : 1, 0, 0)), low: 0.21, hang: 0.34 }); }
           for (let a = 1.2; a < len; a += 1.6) { const p0 = wp(a - 0.03, 0.17, y - 0.03), p1 = wp(a + 0.03, 0.23 + w, y + 0.53); b.box('rust', Math.min(p0.x, p1.x), p0.y, Math.min(p0.z, p1.z), Math.max(p0.x, p1.x), p1.y, Math.max(p0.z, p1.z)); }
           area.tallBlock.add(s);
         }
@@ -835,7 +845,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
     const kind = y > 2 ? 'metal' : rng.weighted({ metal: 3, wood: 3, cage: 2.4 }); b.box(kind === 'wood' ? 'wood' : kind === 'cage' ? 'grate' : 'paint', x0, A.y, z0, x1, Z.y, z1, front + (kind === 'cage' ? 'B' : ''));
     const i = 0.03, inner = { 0: 'x1', 1: 'x0', 2: 'z1', 3: 'z0' }[s];
     const g = { x0: x0 + i, x1: x1 - i, z0: z0 + i, z1: z1 - i }; g[inner] = { x0, x1, z0, z1 }[inner];
-    if (kind !== 'cage') { this.holeSides('dark', g, A.y + i, Z.y - i); b.quad('dark', V(x0, Z.y - i, z0), V(x1 - x0, 0, 0), V(0, 0, z1 - z0)); } else for (const Y of [A.y + 0.015, Z.y - 0.015]) { b.tube('rust', V(x0, Y, z0), V(x1, Y, z0), 0.016, { seg: 5 }); b.tube('rust', V(x0, Y, z1), V(x1, Y, z1), 0.016, { seg: 5 }); b.tube('rust', V(x0, Y, z0), V(x0, Y, z1), 0.016, { seg: 5 }); b.tube('rust', V(x1, Y, z0), V(x1, Y, z1), 0.016, { seg: 5 }); }
+    if (kind !== 'cage') { this.holeSides('dark', g, A.y + i, Z.y - i, [1, 0, 3, 2][s]); b.quad('dark', V(x0, Z.y - i, z0), V(x1 - x0, 0, 0), V(0, 0, z1 - z0)); } else for (const Y of [A.y + 0.015, Z.y - 0.015]) { b.tube('rust', V(x0, Y, z0), V(x1, Y, z0), 0.016, { seg: 5 }); b.tube('rust', V(x0, Y, z1), V(x1, Y, z1), 0.016, { seg: 5 }); b.tube('rust', V(x0, Y, z0), V(x0, Y, z1), 0.016, { seg: 5 }); b.tube('rust', V(x1, Y, z0), V(x1, Y, z1), 0.016, { seg: 5 }); }
     b.quad('dark', V(x0, A.y + i, z1), V(x1 - x0, 0, 0), V(0, 0, z0 - z1));
     let cover; if (kind === 'wood') { const l = []; for (let k = 0; k < 5; k++) l.push(boxUV(w * rng.range(0.96, 1), h / 5 - rng.range(0.012, 0.03), 0.018).rotateZ(rng.range(-0.02, 0.02)).translate(0, -h / 2 + (k + 0.5) * (h / 5), 0)); for (const s of [-1, 1]) l.push(boxUV(0.07, h * 0.98, 0.02).translate(s * w * 0.4, 0, 0.019)); cover = new THREE.Mesh(mergeGeometries(l), mats.dWood); cover.receiveShadow = true; } else { cover = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mats.dGrate);
     const uv = cover.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 1.4, uv.getX(k) * 0.9); }
@@ -845,7 +855,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       const top = this.topAt(area, (x0 + x1) / 2, (z0 + z1) / 2); for (const e of [-0.33, 0.33]) { b.tube('rust', wp(a + e, WT, y - 0.02), wp(a + e, WT + d - 0.04, y - 0.02), 0.022, { seg: 6 }); b.tube('rust', wp(a + e, WT, y - 0.42), wp(a + e, WT + d - 0.12, y - 0.02), 0.018, { seg: 6 }); if (top < 5) b.tube('rust', wp(a + e, WT + d - 0.08, y + h - 0.01), wp(a + e, WT + d - 0.08, top), 0.014, { seg: 5 }); }
     }
     const c = this.col(x0, A.y, z0, x1, Z.y, z1, kind === 'wood' ? 'wood' : 'duct', { noFloor: y > 2 }); if (y < 2) (this.boxes ??= []).push({ cover, h, area, n: out.clone(), f: wp(a, WT + d + 0.22, 0) });
-    c.spot = this.addSpot({ type: 'vent', area, pos: wp(a, WT + d * 0.5, y + h * 0.42), face: out.clone(), cover, r: 0.55, high: y > 2 });
+    c.spot = this.addSpot({ type: 'vent', area, pos: wp(a, WT + d * 0.5, y + h * 0.42), face: out.clone(), cover, r: 0.55, high: y > 2, solid: kind === 'wood' });
     return c.spot;
   }
   // Where the upper floor came down: broken slab, bent rebar, and sometimes a few boards to cross on.
@@ -964,7 +974,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
     this.riser(a, 'pipe', f.pt(-0.7, 0, 0), 1.8, 0.17); this.flange(f.pt(-0.7, 2.1, 0), UP, 0.17);
     f.tube('pipe', [0.6, 1.8, 0], [0.6, 2.5, 0], 0.08); f.torus('paintRed', [0.6, 2.52, 0], [0, 1, 0], 0.15, 0.02, 16);
     b.decal('gauge', f.pt(0.95, 1.55, 0.62), f.dir(0, 0.35, 0.94).normalize(), UP, 0.22, 0.22);
-    { const c = f.col(-1.55, 0, -0.75, 1.6, 1.85, 0.75, 'tank'); this.nook(a, c, f, [0.05, 2.02, -0.3], [0, -0.15, 1], 0.9, 0.4); }
+    { const c = f.col(-1.55, 0, -0.75, 1.6, 1.85, 0.75, 'tank'); this.nook(a, c, f, [0.05, 2.02, -0.3], [0, -0.15, 1], 0.9, 0.4, { pose: 'lie', axis: [1, 0, 0], low: 0.16 }); }
     this.sounds.push({ type: 'rumble', pos: f.pt(0, 1, 0), vol: 0.4 });
   }
   p_tank(a) {
@@ -996,12 +1006,13 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       add(W, 1.28, 0, 0.7); add(W, 0.17, 0, 1.82); add(0.09, 0.395, -W / 2 + 0.045, 1.5375); add(0.09, 0.395, W / 2 - 0.045, 1.5375); for (let k = 0; k < 4; k++) add(W - 0.18, 0.035, 0, 1.39 + k * 0.1, -0.002, 0.014); add(0.03, 0.15, W / 2 - 0.07, 1.02, 0.024, 0.028);
       const door = new THREE.Mesh(mergeGeometries(parts), skin); door.castShadow = door.receiveShadow = true; const cover = new THREE.Group(); cover.add(door); cover.position.copy(f.pt(x0, 0, 0.252)); cover.rotation.y = f.yaw; this.group.add(cover);
       const c = f.col(x0, 0, -0.26, x1, H1, 0.25, 'duct'), L = { door: cover, yaw: f.yaw, c, area: a, open: false, ang: 0, p: f.pt((x0 + x1) / 2, 1.05, 0.27), shelf: f.pt((x0 + x1) / 2, 1.39, 0.02), low: f.pt((x0 + x1) / 2, 0.08, 0.02), front: f.dir(0, 0, 1), roomy, in: f.pt((x0 + x1) / 2, 0, 0.02) }; c.locker = L; this.lockers.push(L);
-      if (i === hide) { L.spot = c.spot = this.addSpot({ type: 'locker', area: a, pos: f.pt((x0 + x1) / 2, 1.42, 0.0), face: f.dir(0, 0, 1), cover, r: 0.4, scale: 0.62 }); } else if (rng.chance(0.14)) { L.open = true; L.ang = 1; cover.rotation.y = f.yaw - 1.9; }
+      if (i === hide) { L.spot = c.spot = this.addSpot({ type: 'locker', area: a, pos: f.pt((x0 + x1) / 2, 1.42, 0.0), face: f.dir(0, 0, 1), cover, r: 0.4, scale: 0.62, solid: true }); } else if (rng.chance(0.14)) { L.open = true; L.ang = 1; cover.rotation.y = f.yaw - 1.9; }
     }
   }
   // A gap that was never meant for hiding: under a desk, on a boiler, among the shelves.
-  nook(a, c, f, pos, face, scale, p) { if (c.spot || a.room.id === this.L.spawn || a.zone.flood || !this.rng.chance(p)) return; c.spot = this.addSpot({ type: 'nook', area: a, pos: f.pt(...pos), face: f.dir(...face).normalize(), r: 0.62, scale, y: pos[1] }); }
+  nook(a, c, f, pos, face, scale, p, more) { if (c.spot || a.room.id === this.L.spawn || a.zone.flood || !this.rng.chance(p)) return; c.spot = this.addSpot({ type: 'nook', area: a, pos: f.pt(...pos), face: f.dir(...face).normalize(), r: 0.62, scale, y: pos[1], ...(more ? { ...more, axis: f.dir(...more.axis) } : {}) }); }
   p_shelf(a) {
+    let side = 0;
     const p = this.place(a, 1.9, 0.6, { wall: this.rng.chance(0.75) }); if (!p) return;
     const { rng, b } = this, f = this.frame(p);
     for (const x of [-0.92, 0.92]) for (const z of [-0.25, 0.25]) f.box('rust', x - 0.02, 0, z - 0.02, x + 0.02, 2, z + 0.02);
@@ -1017,7 +1028,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       if (y > 0.5 && y < 1.5) f.surf(rng.range(-0.7, 0.7), y + 0.03, 0.17);
     }
     this.webAt.push({ a, p: f.pt(rng.range(-0.5, 0.5), rng.pick([0.76, 1.36]), 0.2), n: f.dir(0, 0, 1), w: 0.9 });
-    this.nook(a, f.col(-0.94, 0, -0.27, 0.94, 2, 0.27, 'metal'), f, [rng.range(-0.4, 0.4), 1.07, -0.02], [0, 0, 1], 0.72, 0.3);
+    this.nook(a, f.col(-0.94, 0, -0.27, 0.94, 2, 0.27, 'metal'), f, [(side = end(rng.range(-0.4, 0.4), 0.3, 0.5)), 1.07, -0.02], [0, 0, 1], 0.72, 0.3, { shelf: true, pose: 'lie', axis: [-Math.sign(side), 0, 0], low: 0.29, h: 0.57, hang: 0.29 });
   }
   p_crates(a) {
     const s = this.rng.range(0.7, 1), p = this.place(a, s, s, { wall: this.rng.chance(0.5) }); if (!p) return;
@@ -1074,11 +1085,11 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
   p_bench(a) {
     const p = this.place(a, 2, 0.75, { wall: true }); if (!p) return;
     const { rng, b } = this, f = this.frame(p);
-    f.box('plate', -0.98, 0.86, -0.36, 0.98, 0.91, 0.36); for (const x of [-0.93, 0.93]) for (const z of [-0.32, 0.32]) f.box('rust', x - 0.03, 0, z - 0.03, x + 0.03, 0.86, z + 0.03);
+    let side = 0; f.box('plate', -0.98, 0.86, -0.36, 0.98, 0.91, 0.36); for (const x of [-0.93, 0.93]) for (const z of [-0.32, 0.32]) f.box('rust', x - 0.03, 0, z - 0.03, x + 0.03, 0.86, z + 0.03);
     f.box('plate', -0.95, 0.25, -0.33, 0.95, 0.28, 0.33); f.box('rust', 0.55, 0.91, -0.1, 0.8, 1.08, 0.1); f.tube('pipe', [0.67, 1.0, 0.1], [0.67, 1.0, 0.34], 0.02);
     for (let i = 0; i < 6; i++) { const q = f.pt(rng.range(-0.9, 0.4), 0.93, rng.range(-0.3, 0.3)); b.boxAt(rng.pick(['rust', 'pipe', 'wood']), q.x, q.y, q.z, rng.range(0.05, 0.25), 0.04, rng.range(0.03, 0.09), rng.range(0, 3)); }
     f.surf(-0.5, 0.91, 0.12); f.surf(0.2, 0.91, 0.15);
-    this.nook(a, f.col(-0.98, 0, -0.36, 0.98, 0.91, 0.36, 'metal'), f, [rng.range(-0.5, 0.5), 0.55, -0.02], [0, 0.1, 1], 0.72, 0.4);
+    this.nook(a, f.col(-0.98, 0, -0.36, 0.98, 0.91, 0.36, 'metal'), f, [(side = end(rng.range(-0.5, 0.5), 0.3, 0.5)), 0.55, -0.02], [0, 0.1, 1], 0.72, 0.4, { pose: 'lie', axis: [-Math.sign(side), 0, 0], low: 0.27, h: 0.58 });
   }
   p_bed(a) {
     const p = this.place(a, 0.95, 2.05, { wall: true }); if (!p) return;
@@ -1086,7 +1097,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
     for (const x of [-0.44, 0.44]) for (const z of [-0.98, 0.98]) f.tube('rust', [x, 0, z], [x, hi ? 1.7 : 0.8, z], 0.022, { seg: 7 });
     for (const y of hi ? [0.4, 1.25] : [0.4]) { f.box('rust', -0.45, y, -0.99, 0.45, y + 0.04, 0.99); f.box('wood', -0.42, y + 0.04, -0.95, 0.42, y + 0.16, 0.93); }
     f.surf(0, 0.56, 0.5);
-    this.nook(a, f.col(-0.46, 0, -1, 0.46, hi ? 1.45 : 0.56, 1, 'metal'), f, [0.2, 0.21, 0.55], [0.5, 0.1, 0.87], 0.48, 0.45);
+    this.nook(a, f.col(-0.46, 0, -1, 0.46, hi ? 1.45 : 0.56, 1, 'metal'), f, [0.2, 0.21, 0.55], [0.5, 0.1, 0.87], 0.48, 0.45, { pose: 'lie', axis: [0, 0, -1], low: 0.21, h: 0.4 });
   }
   p_console(a) {
     const p = this.place(a, 2, 0.8, { wall: true }); if (!p) return;
