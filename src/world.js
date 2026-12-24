@@ -65,12 +65,12 @@ export class World {
     return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && Math.hypot(x - a.cx, z - a.cz) >= a.R;
   }
   // Over the hole where a step used to be?
-  gap(x, z, y) { for (const st of this.L.stairs) for (const s of st.steps) if ((s.gone || s.wk?.broken) && x > s.x0 - 0.08 && x < s.x1 + 0.08 && z > s.z0 - 0.08 && z < s.z1 + 0.08 && Math.abs(y - s.y) < 0.5) return true; return false; }
-  groundAt(x, z, feet, step = 0.45, wide = 0.16) {
+  gap(x, z, y, near = 0.5) { for (const st of this.L.stairs) for (const s of st.steps) if ((s.gone || s.wk?.broken) && x > s.x0 - 0.08 && x < s.x1 + 0.08 && z > s.z0 - 0.08 && z < s.z1 + 0.08 && Math.abs(y - s.y) < near) return s; return null; }
+  groundAt(x, z, feet, step = 0.45, wide = 0.16, ease = 0) { // ease: how forgiving a stair is to somebody who jumped for it
     let y = -60, hit = null;
-    for (const c of this.near(x, z, wide + 0.1, this._gs || (this._gs = new Set()))) {
+    for (const c of this.near(x, z, wide + 0.1 + ease, this._gs || (this._gs = new Set()))) {
       if (c.y1 > feet + step || c.y1 < y || c.noFloor) continue;
-      const rad = c.tread ? (c.y1 > feet + 0.03 ? 0.01 : 0.07) : wide; // narrow footing on stairs, so each tread matters
+      const rad = c.tread ? (c.y1 > feet + 0.03 ? 0.02 + ease * 0.7 : 0.08 + ease) : wide; // narrow footing on stairs, so each tread matters
       if (c.r ? Math.hypot(x - c.cx, z - c.cz) > c.r + rad * 0.5 : x + rad < c.x0 || x - rad > c.x1 || z + rad < c.z0 || z - rad > c.z1) continue;
       if (c.y1 > y || !hit || c.weak) { y = c.y1; hit = c; }
     }

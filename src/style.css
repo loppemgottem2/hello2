@@ -16,8 +16,8 @@ select{font:inherit;color:inherit;background:#1a1512;border:1px solid #6d5a48;bo
 #goal{color:var(--rust);font-weight:700}
 #time{font-variant-numeric:tabular-nums;color:var(--dim);margin-left:8px}
 #time.late{color:#e0281c}
-#right{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:336px;display:flex;flex-direction:column;align-items:flex-end}
-#stats,#more{display:flex;gap:1px;pointer-events:auto}#more{position:absolute;right:336px;top:0}
+#right{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:336px;padding-right:var(--body);--body:100px;display:flex;flex-direction:column;align-items:flex-end}
+#stats,#more{display:flex;gap:1px;pointer-events:auto}#more{position:absolute;right:calc(336px + var(--body));top:0}
 .stat{position:relative;width:23px;padding:3px 0 4px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:4px;color:var(--dim)}
 .stat:hover,.stat.sel{background:rgba(217,207,188,.14);color:var(--ink)}
 .tube{position:relative;width:11px;height:44px;border:1px solid #6d5a48;border-radius:3px;background:rgba(10,8,7,.75);overflow:hidden}
@@ -30,9 +30,9 @@ select{font:inherit;color:inherit;background:#1a1512;border:1px solid #6d5a48;bo
 .stat.up{animation:up .7s}@keyframes up{30%{transform:translateY(-3px) scale(1.18);color:#fff}}
 #info{pointer-events:auto;width:300px;margin-top:6px;padding:10px 12px;background:rgba(14,11,9,.92);border:1px solid #54402f;border-radius:4px;font-size:15px;text-align:left}
 #info p{margin:4px 0 8px}#info dl{margin:0}#info dt{color:var(--dim);font-size:14px}#info dd{margin:0 0 6px}
-#under{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:12px;margin-top:14px;width:336px}#bodymap{width:86px;height:174px;flex:none;opacity:.86}
+#bodymap{position:absolute;right:0;top:0;width:86px;height:174px;opacity:.86}
 #big{position:absolute;left:0;right:0;top:22%;text-align:center;font-size:clamp(24px,3.6vw,46px);font-weight:700;color:#d81f12;text-shadow:0 2px 14px #000,0 0 2px #000;opacity:0}#big.show{animation:big 5s ease-out}@keyframes big{0%{opacity:0;transform:scale(1.25)}6%{opacity:1;transform:scale(1)}70%{opacity:1}100%{opacity:0}}
-#log{margin-top:6px;flex:1;text-align:right;font-size:17px;display:flex;flex-direction:column;gap:2px;align-items:flex-end;text-wrap:balance}
+#log{margin-top:20px;width:336px;text-align:right;font-size:17px;display:flex;flex-direction:column;gap:2px;align-items:flex-end;text-wrap:balance}
 #log div{transition:opacity 1.1s;padding:1px 0}#log div:not(:first-child){opacity:.62}#log .bad{color:#f0705c}#log .good{color:#a9cf8b}#log .out{opacity:0!important}
 #dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(230,220,200,.5);transition:transform .15s}#dot.on{transform:scale(2);background:var(--ink)}
 #prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);padding:6px 12px;background:rgba(12,10,8,.66);border-radius:4px;font-size:17px;overflow:hidden;white-space:nowrap}
@@ -57,9 +57,10 @@ h2{font-size:clamp(36px,6vw,64px);line-height:1;margin:0;color:#c9662c}h3{margin
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 34px;margin:6px 0;max-width:720px;text-align:left}.keys div{display:flex;gap:12px;align-items:baseline}.keys dt{color:#d8a04a;min-width:108px;font-weight:700}.keys dd{margin:0}
 #notes{margin:0;padding:0;list-style:none;max-width:52ch;display:grid;gap:8px;color:#cdbf9f}
 /* Same places as in 1.0.0. Where the timer would meet the added rows, those go on a second line. */
-@media (max-width:1180px){body:not(.touch) #more{position:static;margin-top:20px}}
-@media (max-width:1080px){body:not(.touch) #top{top:86px;font-size:17px}}
-@media (max-width:740px){body:not(.touch) #life{transform:scale(.7);transform-origin:0 0}body:not(.touch) #right{transform:scale(.8);transform-origin:100% 0}}
+@media (max-width:1500px){body:not(.touch) #top{left:calc(50vw - 150px)}}
+@media (max-width:1230px){body:not(.touch) #more{position:static;margin-top:20px}body:not(.touch) #top{left:50%}}
+@media (max-width:1180px){body:not(.touch) #top{top:86px;font-size:17px}}
+@media (max-width:830px){body:not(.touch) #life{transform:scale(.7);transform-origin:0 0}body:not(.touch) #right{transform:scale(.8);transform-origin:100% 0}}
 @media (max-width:560px){body:not(.touch) #life{transform:scale(.5)}body:not(.touch) #right{transform:scale(.6)}}
 @media (max-width:760px){.keys{grid-template-columns:1fr}}
 .touch .keys,.touch #keysh{display:none}
@@ -76,4 +77,8 @@ h2{font-size:clamp(36px,6vw,64px);line-height:1;margin:0;color:#c9662c}h3{margin
 #ver{padding:9px 16px;border:1px solid #6d5a48;border-radius:4px}#ver:hover,#ver[aria-expanded=true]{border-color:var(--ink)}#ver::after{content:"";display:inline-block;margin-left:.6em;border:.3em solid transparent;border-top-color:currentColor;border-bottom:0;vertical-align:.15em}#ver[aria-expanded=true]::after{transform:rotate(180deg)}#vers{display:grid;gap:10px;justify-items:center}#vers[hidden]{display:none}#vers button{min-width:7.5em}#vers small{display:block;font-size:.72em;opacity:.7}
 
 @media (max-width:690px) and (orientation:landscape){.touch #life{transform:scale(.5)}.touch #right{transform:scale(.64)}.touch #info{right:315px;max-height:calc((100vh - 74px)/.64);font-size:17px}}
-@media (orientation:landscape) and (max-height:620px){.touch #bodymap{position:absolute;right:252px;top:84px;width:68px;height:137px}}
+@media (orientation:landscape) and (max-height:620px){.touch #right{--body:62px}.touch #bodymap{width:54px;height:109px}.touch #log{margin-right:180px}}
+@media (max-width:690px) and (orientation:landscape){.touch #log{margin-right:240px;width:260px}}
+@media (max-width:600px) and (orientation:landscape){.touch #right{transform:scale(.56)}.touch #log{margin-right:285px;width:250px;font-size:19px}}
+@media (min-width:1001px) and (max-width:1200px){.touch #top{left:calc(50vw - 80px)}}
+@media (max-width:385px) and (orientation:portrait){.touch #right{transform:scale(.54)}}
