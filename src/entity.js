@@ -9,7 +9,6 @@ import { Walker, Nav } from './nav.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 const d0 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) + Math.abs(a.y - b.y);
-const HEAD = 1.08; // the torn face, grown to the size of the first, smooth head
 export class Entity {
   constructor(world, fx, audio) {
     Object.assign(this, { w: world, fx, a: audio }); this.state = 'hidden'; this.t = 0; this.seen = 0; this.feet = new Walker(world, 0.27); this.outT = rnd(150, 300);
@@ -64,7 +63,7 @@ export class Entity {
   pose() {
     const s = this.spot, g = this.g, O = s.face.clone(), S = V(), Y = V(0, 1, 0); g.visible = true; g.scale.setScalar(1); g.position.copy(s.pos); g.rotation.set(0, 0, 0); this.mat.uniforms.uFade.value = 0; this.mat.uniforms.uK.value = 0.014; this.gaze = false;
     if (s.pose === 'lie') { S.copy(s.axis).setY(0).normalize(); O.setY(0).addScaledVector(S, -O.dot(S)).normalize(); } else { if (s.type === 'pipe') S.copy(s.axis); else if (Math.abs(O.y) > 0.8) S.set(1, 0, 0).addScaledVector(O, -O.x).normalize(); else S.crossVectors(V(0, 1, 0), O).normalize(); Y.crossVectors(O, S).normalize(); if (Y.y < 0 && s.type !== 'ceiling') { Y.negate(); } }
-    this.fr = { S, Y, O }; const P = (q) => V().addScaledVector(S, q[0]).addScaledVector(Y, q[1]).addScaledVector(O, q[2]), f = this.fold(s), z = f.t; this.headK = f.head[3]; this.head.position.copy(P(f.head)); this.head.scale.setScalar(HEAD * f.head[3]);
+    this.fr = { S, Y, O }; const P = (q) => V().addScaledVector(S, q[0]).addScaledVector(Y, q[1]).addScaledVector(O, q[2]), f = this.fold(s), z = f.t; this.headK = f.head[3]; this.head.position.copy(P(f.head)); this.head.scale.setScalar(f.head[3]);
     const up = P(f.spine).normalize(), front = P(f.front); front.addScaledVector(up, -front.dot(up)).normalize(); this.torso.position.copy(P(f.torso)); this.torso.scale.set(...f.size); this.torso.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().crossVectors(front, up), up, front.clone().negate()));
     for (const l of this.limbs) { const [a, m, c] = f[l.kind + (l.s < 0 ? 0 : 1)].map(P); l.m.visible = l.m2.visible = l.top.visible = l.mid.visible = l.tip.visible = true; this.bone(l.m, a, m, z); this.bone(l.m2, m, c, z); l.top.position.copy(a); l.mid.position.copy(m); l.tip.position.copy(c); for (const q of [l.top, l.mid, l.tip]) q.scale.setScalar(z); if (l.kind === 'arm') l.tip.quaternion.copy(l.m2.quaternion); else l.tip.quaternion.identity(); }
     this.lookAt(null, 9);
@@ -97,7 +96,7 @@ export class Entity {
     this.from = s ? s.pos.clone() : this.pos.clone(); this.torso.scale.set(1, 1, 1); this.g.scale.setScalar(1); this.mat.uniforms.uK.value = 0.03; this.a.scream(this.pos);
   }
   // Back to its full height.
-  unfold() { this.g.visible = true; this.gaze = false; this.head.scale.setScalar(HEAD); this.torso.scale.set(1, 1, 1); this.torso.rotation.set(-0.28, 0, 0); this.g.scale.setScalar(1); for (const l of this.limbs) for (const q of [l.top, l.mid, l.tip]) { q.scale.setScalar(1); if (l.kind === 'leg') l.tip.quaternion.identity(); } }
+  unfold() { this.g.visible = true; this.gaze = false; this.head.scale.setScalar(1); this.torso.scale.set(1, 1, 1); this.torso.rotation.set(-0.28, 0, 0); this.g.scale.setScalar(1); for (const l of this.limbs) for (const q of [l.top, l.mid, l.tip]) { q.scale.setScalar(1); if (l.kind === 'leg') l.tip.quaternion.identity(); } }
   // Out of sight but close: used when time runs out.
   place(p) {
     for (let i = 0; i < 60; i++) { const a = rnd(6.28), d = rnd(5, 9), x = p.pos.x + Math.cos(a) * d, z = p.pos.z + Math.sin(a) * d, g = this.w.groundAt(x, z, p.pos.y + 0.5); if (Math.abs(g.y - p.pos.y) > 0.6) continue; const q = V(x, g.y, z), h = q.clone(); this.w.resolve(h, 0.35, g.y + 0.3, g.y + 1.6); if (h.distanceTo(q) > 0.05) continue; if (V(Math.cos(a), 0, Math.sin(a)).dot(p.fwd) > 0.3 && i < 40) continue; if (i < 45) { const w = (this.w.nav ??= new Nav(this.w)).path(q, p.pos, 900); if (!w?.full || w.length > 34) continue; } this.pos.copy(q); return; }
