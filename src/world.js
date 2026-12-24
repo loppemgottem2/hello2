@@ -147,13 +147,18 @@ export class World {
   // The rooms you can get to without opening a hidden wall or a room full of water.
   open(from) {
     const L = this.L, k = (r, l) => r * 2 + (L.rooms[r].dbl && L.rooms[r].kind !== 'atrium' ? 0 : l), seen = new Set([k(from, 0)]), at = L.atrium.room; for (let more = true; more;) { more = false; for (const d of L.doors) { if (d.door?.secretly || d.door?.drown) continue; const a = k(d.a, d.level), b = k(d.b, d.level); if (seen.has(a) !== seen.has(b)) { seen.add(a); seen.add(b); more = true; } } if (seen.has(at * 2) !== seen.has(at * 2 + 1)) { seen.add(at * 2); seen.add(at * 2 + 1); more = true; } } return seen; }
+  // A shelf standing free in the room, with space for something tall on its feet behind it and for you in front of it.
+  behind(s) {
+    if (s.stands !== undefined) return s.stands; s.stands = false; const r = s.room, y = s.area.y, free = (d, k, h) => { const x = s.mid.x + d.x * k, z = s.mid.z + d.z * k; return x > r.x0 + h && x < r.x1 - h && z > r.z0 + h && z < r.z1 - h && Math.abs(this.groundAt(x, z, y + 0.3).y - y) < 0.12 && this.clearBox(x - 0.22, y + 0.3, z - 0.22, x + 0.22, y + 1.75, z + 0.22, 0); };
+    for (const k of [-1, 1]) { const d = s.face.clone().multiplyScalar(k); if (!free(d, 0.9, 0.4) || !free(d, -0.9, 0.3)) continue; s.face = d.negate(); s.pos.set(s.mid.x, y + 1.53, s.mid.z).addScaledVector(s.face, 0.01); s.feet = s.mid.clone().addScaledVector(s.face, -0.9).setY(y); return (s.stands = true); } return false;
+  }
   // Its head stays above water: not down in the pool, though a flooded room is fine.
   sunk(s) { return s.type === 'drain' || (s.zone.flood > 0 && s.pos.y < s.zone.y0 + s.zone.flood); }
-  hides() { const o = this.open(this.L.spawn), L = this.L; return this.spots.filter((s) => s.room.id !== L.spawn && !this.sunk(s) && (o.has(s.room.id * 2 + s.level) || o.has(s.room.id * 2)) && this.hidden(s) && this.canReach(s)); }
-  // Where it goes next: down the holes in pipes more often than anywhere, always looking out into the room. Now and then it does not care and lies on an open shelf.
+  hides() { const o = this.open(this.L.spawn), L = this.L; return this.spots.filter((s) => !s.shelf && s.room.id !== L.spawn && !this.sunk(s) && (o.has(s.room.id * 2 + s.level) || o.has(s.room.id * 2)) && this.hidden(s) && this.canReach(s)); }
+  // Where it goes next: down the holes in pipes more often than anywhere, always looking out into the room. Once in a long while it does not care, and stands slumped over a shelf in the open.
   pickHide(rnd, not) {
-    const all = this.hides(), O = this.open(this.L.spawn), seen = this.spots.filter((s) => s.shelf && !s.open && !this.sunk(s) && s.room.id !== this.L.spawn && (O.has(s.room.id * 2 + s.level) || O.has(s.room.id * 2)) && !this.hidden(s) && this.canReach(s)), ok = (l) => l.filter((s) => !not || !not(s)), a = ok(all), b = ok(seen);
-    if (b.length && (!a.length || rnd() < 0.16)) return b[(rnd() * b.length) | 0]; if (!a.length) return null; const per = {}; for (const s of a) per[s.type] = (per[s.type] || 0) + 1;
+    const all = this.hides(), O = this.open(this.L.spawn), seen = this.spots.filter((s) => s.shelf && !s.open && !this.sunk(s) && s.room.id !== this.L.spawn && (O.has(s.room.id * 2 + s.level) || O.has(s.room.id * 2)) && this.behind(s) && this.canReach(s)), ok = (l) => l.filter((s) => !not || !not(s)), a = ok(all), b = ok(seen);
+    if (b.length && (!a.length || rnd() < 0.05)) return b[(rnd() * b.length) | 0]; if (!a.length) return null; const per = {}; for (const s of a) per[s.type] = (per[s.type] || 0) + 1;
     const wt = a.map((s) => ({ pipe: 2.6, ceiling: 0.7, vent: 0.9, tank: 1, locker: 0.7, drain: 0.6, cave: 1, nook: 1.2 }[s.type] || 0.5) / per[s.type]); let r = rnd() * wt.reduce((p, q) => p + q, 0); for (let i = 0; i < a.length; i++) if ((r -= wt[i]) <= 0) return a[i]; return a[a.length - 1];
   }
   // Really out of sight: shut away or down a hole, or at least not something you see from the doorway.
@@ -1012,23 +1017,23 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
   // A gap that was never meant for hiding: under a desk, on a boiler, among the shelves.
   nook(a, c, f, pos, face, scale, p, more) { if (c.spot || a.room.id === this.L.spawn || a.zone.flood || !this.rng.chance(p)) return; c.spot = this.addSpot({ type: 'nook', area: a, pos: f.pt(...pos), face: f.dir(...face).normalize(), r: 0.62, scale, y: pos[1], ...(more ? { ...more, axis: f.dir(...more.axis) } : {}) }); }
   p_shelf(a) {
-    let side = 0;
-    const p = this.place(a, 1.9, 0.6, { wall: this.rng.chance(0.75) }); if (!p) return;
-    const { rng, b } = this, f = this.frame(p);
+    const wall = this.rng.chance(0.75), p = this.place(a, 1.9, 0.6, { wall }); if (!p) return;
+    const { rng, b } = this, f = this.frame(p), at = rng.side(() => rng.range(-0.55, 0.55)); // where along a free-standing one there is room for a head
     for (const x of [-0.92, 0.92]) for (const z of [-0.25, 0.25]) f.box('rust', x - 0.02, 0, z - 0.02, x + 0.02, 2, z + 0.02);
     for (const y of [0.15, 0.75, 1.35, 1.95]) {
       f.box('paint', -0.93, y, -0.26, 0.93, y + 0.03, 0.26);
       for (let x = -0.75; x < 0.8; x += rng.range(0.25, 0.6)) {
         if (rng.chance(0.35)) continue;
-        const k = rng.int(0, 2), h = rng.range(0.1, 0.32), q = f.pt(x, y + 0.03, rng.range(-0.1, 0.1));
-        if (k === 0) b.boxAt(rng.pick(['wood', 'paint', 'rust']), q.x, q.y + h / 2, q.z, rng.range(0.15, 0.34), h, rng.range(0.15, 0.3), f.yaw + rng.range(-0.3, 0.3));
-        else if (h < 0.2 && rng.chance(0.6)) (this.shelfCans ??= []).push({ p: q.clone(), area: a });
-        else b.tube(rng.pick(['rust', 'pipe', 'paintRed', 'paintYellow']), q, q.clone().add(V(0, h, 0)), rng.range(0.04, 0.09), { seg: 10, caps: true });
+        const k = rng.int(0, 2), h = rng.range(0.1, 0.32), q = f.pt(x, y + 0.03, rng.range(-0.1, 0.1)), bare = !wall && y === 1.35 && Math.abs(x - at) < 0.5; // nothing stands near that
+        if (k === 0) { const v = [rng.pick(['wood', 'paint', 'rust']), q.x, q.y + h / 2, q.z, rng.range(0.15, 0.34), h, rng.range(0.15, 0.3), f.yaw + rng.range(-0.3, 0.3)]; if (!bare) b.boxAt(...v); }
+        else if (h < 0.2 && rng.chance(0.6)) { if (!bare) (this.shelfCans ??= []).push({ p: q.clone(), area: a }); }
+        else { const v = [rng.pick(['rust', 'pipe', 'paintRed', 'paintYellow']), q, q.clone().add(V(0, h, 0)), rng.range(0.04, 0.09), { seg: 10, caps: true }]; if (!bare) b.tube(...v); }
       }
-      if (y > 0.5 && y < 1.5) f.surf(rng.range(-0.7, 0.7), y + 0.03, 0.17);
+      if (y > 0.5 && y < 1.5) { const u = rng.range(-0.7, 0.7); f.surf(!wall && y === 1.35 && Math.abs(u - at) < 0.5 ? (at > 0 ? -0.72 : 0.72) : u, y + 0.03, 0.17); }
     }
-    this.webAt.push({ a, p: f.pt(rng.range(-0.5, 0.5), rng.pick([0.76, 1.36]), 0.2), n: f.dir(0, 0, 1), w: 0.9 });
-    this.nook(a, f.col(-0.94, 0, -0.27, 0.94, 2, 0.27, 'metal'), f, [(side = end(rng.range(-0.4, 0.4), 0.3, 0.5)), 1.07, -0.02], [0, 0, 1], 0.72, 0.3, { shelf: true, pose: 'lie', axis: [-Math.sign(side), 0, 0], low: 0.29, h: 0.57, hang: 0.29 });
+    this.webAt.push({ a, p: f.pt(rng.range(-0.5, 0.5), rng.pick([0.76, wall ? 1.36 : 0.76]), 0.2), n: f.dir(0, 0, 1), w: 0.9 });
+    const c = f.col(-0.94, 0, -0.27, 0.94, 2, 0.27, 'metal'); rng.range(-0.4, 0.4); if (a.room.id === this.L.spawn) return; if (!a.zone.flood) rng.chance(0.3);
+    if (!wall) c.spot = this.addSpot({ type: 'nook', shelf: true, pose: 'stand', area: a, pos: f.pt(at, 1.53, 0), mid: f.pt(at, 0, 0), face: f.dir(0, 0, 1), r: 0.62, scale: 1 });
   }
   p_crates(a) {
     const s = this.rng.range(0.7, 1), p = this.place(a, s, s, { wall: this.rng.chance(0.5) }); if (!p) return;
