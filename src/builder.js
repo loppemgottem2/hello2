@@ -120,6 +120,12 @@ export class Builder {
     for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { b.pos.push(c.x + u.x * x + v.x * y, c.y + u.y * x + v.y * y, c.z + u.z * x + v.z * y); b.nor.push(n.x, n.y, n.z); b.uv.push(a0 + (a1 - a0) * (x + 0.5), b0 + (b1 - b0) * y); }
     b.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
+  // A leaf or frond in a few pieces, so that it can arch over and hang. `sag` pulls the tip down, `cup` folds it along the middle.
+  frond(mat, c, u, v, n, [a0, b0, a1, b1], sag = 0.3, cup = 0.12, N = 5) {
+    const b = this.bucket(mat), k = b.pos.length / 3, L = Math.hypot(v.x, v.y, v.z), W = Math.hypot(u.x, u.y, u.z);
+    for (let i = 0; i <= N; i++) for (const x of [-0.5, 0, 0.5]) { const y = i / N, d = sag * L * y * y, f = x ? cup * W : 0, sh = 1 - 0.12 * sag * y; b.pos.push(c.x + u.x * x + v.x * y * sh + n.x * f, c.y + u.y * x + v.y * y * sh + n.y * f - d, c.z + u.z * x + v.z * y * sh + n.z * f); const q = { x: n.x + v.x / L * sag * y - u.x / W * x, y: n.y - u.y / W * x + 0.2, z: n.z + v.z / L * sag * y - u.z / W * x }, l = Math.hypot(q.x, q.y, q.z) || 1; b.nor.push(q.x / l, q.y / l, q.z / l); b.uv.push(a0 + (a1 - a0) * (x + 0.5), b0 + (b1 - b0) * y); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const q = k + i * 3 + j; b.idx.push(q, q + 1, q + 4, q, q + 4, q + 3); }
+  }
   // Flat decal facing +n, `up` is the image's up direction.
   decal(mat, c, n, up, w, h) {
     const u = V().crossVectors(up, n).normalize().multiplyScalar(w), v = up.clone().normalize().multiplyScalar(h);
@@ -140,7 +146,7 @@ export class Builder {
       const mat = b.mat.startsWith('words') ? mats.words[+b.mat.slice(5)] : mats[b.mat];
       if (!mat) throw new Error('no material ' + b.mat);
       const m = new THREE.Mesh(g, mat);
-      m.castShadow = !mat.transparent; m.receiveShadow = true;
+      m.castShadow = !mat.transparent && !mat.userData.plant; m.receiveShadow = true;
       m.userData.zone = b.zone; m.matrixAutoUpdate = false; g.computeBoundingBox(); m.userData.box = g.boundingBox;
       if (mat.transparent) m.renderOrder = mat.userData.order ?? 1;
       scene.add(m); out.push(m);

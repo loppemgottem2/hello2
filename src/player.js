@@ -51,9 +51,9 @@ export class Player {
     } else {
       this.onLad = false;
       if (swim) this.swimStep(dt, inp, mx, mz, sp, lad); else {
-        let acc = this.ground ? (this.slipT > 0 ? 1.2 : 11) : 2.2; this.slipT = Math.max(0, (this.slipT || 0) - dt);
+        let acc = this.ground || this.sink ? (this.slipT > 0 ? 1.2 : 11) : 2.2; this.slipT = Math.max(0, (this.slipT || 0) - dt);
         if (this.ice) acc *= 0.13; this.vel.x = damp(this.vel.x, wx, acc, dt); this.vel.z = damp(this.vel.z, wz, acc, dt);
-        if (inp.jump && this.ground && !down && !stuck && !this.crouch && s.v.energy < 96) { this.vel.y = 4.5 * (1 - 0.35 * s.limp); this.ground = false; s.raw('energy', 3); this.a.grunt(0.35); this.fallTop = p.y; }
+        if (inp.jump && (this.ground || this.sink) && !down && !stuck && !this.crouch && s.v.energy < 96) { this.vel.y = 4.5 * (1 - 0.35 * s.limp); this.ground = false; this.sink = null; s.raw('energy', 3); this.a.grunt(0.35); this.fallTop = p.y; }
         this.vel.y -= 12.5 * dt;
       }
       this.integrate(dt);
@@ -111,14 +111,15 @@ export class Player {
     const p = this.pos, w = this.w, v = this.vel, dist = v.length() * dt, n = Math.max(1, Math.ceil(dist / 0.09)), h = dt / n, tall = this.prone ? 0.52 : this.crouch || this.tumble > 0 ? 1.05 : 1.74;
     const wasGround = this.ground; this.touch = null;
     for (let i = 0; i < n; i++) {
-      p.x += v.x * h; p.z += v.z * h;
-      const t = w.resolve(p, this.r, p.y + (this.ground ? 0.46 : 0.12), p.y + tall, !this.ground); if (t) this.touch = t;
+      const K = this.sink, deep = K ? Math.max(0, K.y - p.y) : 0; if (K) { K.t += h; v.y = Math.max(v.y, -(0.18 + K.t * 0.42)); if (deep > 0.72) { this.sink = null; this.s.log('Your fingers slip off the step', 'bad'); this.a.grunt(0.8); } }
+      const kk = this.sink ? 0.5 : 1; p.x += v.x * h * kk; p.z += v.z * h * kk;
+      const t = w.resolve(p, this.r, p.y + (this.sink ? deep + 0.34 : this.ground ? 0.46 : 0.12), p.y + tall, !this.ground && !this.sink); if (t) this.touch = t;
       p.y += v.y * h;
-      const g = w.groundAt(p.x, p.z, p.y, this.ground ? 0.46 : 0.14);
+      const g = w.groundAt(p.x, p.z, p.y, this.sink ? deep + 0.38 : this.ground ? 0.46 : 0.14);
       if (v.y <= 0 && (p.y <= g.y || (wasGround && this.ground && p.y - g.y < 0.34 && !this.swim))) {
-        if (p.y < g.y - 0.01 && this.ground) this.eye -= Math.min(0.25, (g.y - p.y) * 0.8);
+        if (this.sink) { this.eye -= Math.min(0.6, Math.max(0, g.y - p.y)); this.fallTop = g.y; this.ground = true; if (deep > 0.12) this.a.grunt(0.4); this.sink = null; } if (p.y < g.y - 0.01 && this.ground) this.eye -= Math.min(0.25, (g.y - p.y) * 0.8);
         p.y = g.y; if (!this.ground) this.land(this.fallTop - g.y); v.y = 0; this.ground = true; this.floorCol = g.c; this.surface = g.c?.mat === 'wood' ? 'wood' : g.c?.mat === 'smooth' ? 'smooth' : ['metal', 'pipe', 'duct', 'tank'].includes(g.c?.mat) ? 'metal' : 'concrete';
-      } else { if (this.ground) this.fallTop = p.y; this.ground = false; this.fallTop = Math.max(this.fallTop, p.y); }
+      } else { if (this.ground) { this.fallTop = p.y; if (v.y <= 0 && w.gap(p.x, p.z, p.y)) { this.sink = { y: p.y, t: 0 }; v.y = 0; this.kick = 0.5; this.a.creak(p, 0.25); this.s.say('gap', 'There is no step there. Climb, or jump.', 12, 'bad'); } } this.ground = false; this.fallTop = Math.max(this.fallTop, p.y); }
       const c = w.ceilingAt(p.x, p.z, p.y + 0.9); if (p.y + tall > c && v.y > 0) { v.y = 0; p.y = Math.min(p.y, c - tall); }
     }
     if (this.inPool && !this.wasIn && p.y + 1.15 < WATER_Y) { this.wasIn = true; this.a.splash(clamp(-v.y / 6, 0.4, 1)); v.y *= 0.35; this.onWater?.(); } else if (p.y > WATER_Y - 0.9) this.wasIn = false;

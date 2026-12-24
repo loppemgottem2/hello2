@@ -64,6 +64,8 @@ export class World {
     const a = this.L.atrium, r = this.L.rooms[a.room];
     return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && Math.hypot(x - a.cx, z - a.cz) >= a.R;
   }
+  // Over the hole where a step used to be?
+  gap(x, z, y) { for (const st of this.L.stairs) for (const s of st.steps) if ((s.gone || s.wk?.broken) && x > s.x0 - 0.08 && x < s.x1 + 0.08 && z > s.z0 - 0.08 && z < s.z1 + 0.08 && Math.abs(y - s.y) < 0.5) return true; return false; }
   groundAt(x, z, feet, step = 0.45, wide = 0.16) {
     let y = -60, hit = null;
     for (const c of this.near(x, z, wide + 0.1, this._gs || (this._gs = new Set()))) {
@@ -551,7 +553,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
         this.group.add(m);
         const wk = { kind: 'step', mesh: m, cols: [], strength: rng.range(0.25, 0.8), load: 0 };
         wk.cols.push(this.col(s.x0, s.y - 0.05, s.z0, s.x1, s.y, s.z1, 'metal', { weak: wk, tread: true }));
-        this.weak.push(wk);
+        this.weak.push(wk); s.wk = wk;
       } else {
         b.box('plate', s.x0, s.y - 0.045, s.z0, s.x1, s.y, s.z1);
         this.col(s.x0, s.y - 0.05, s.z0, s.x1, s.y, s.z1, 'metal', { tread: true });

@@ -262,9 +262,11 @@ export function patch(mat, opts = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135, 0.118, 0.092), up * n * ${(opts.dust ?? 0.5).toFixed(2)}); }`}
         diffuseColor.rgb *= mix(1.0, vBake.a, 0.55);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        ${opts.leaf ? 'normal = normalize(vNormal);' : ''}
+        ${opts.leaf ? 'normal = normalize(normalize(vNormal) * 0.45 * (vNormal.z < 0.0 ? -1.0 : 1.0) + normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) * 0.5 + vec3(0.0, 0.0, 0.55));' : ''}
         ${opts.wet ? `{ float k = vWP2.x + vWP2.z, side = 1.0 - abs(vWN2.y), c = floor(k * 13.0), r = wh(vec2(c, 3.0)), x = fract(k * 13.0) - 0.5 + 0.22 * sin(vWP2.y * 7.0 + r * 20.0), w = smoothstep(0.24, 0.0, abs(x)) * step(0.45, r) * side, p = 0.45 + 0.55 * smoothstep(0.35, 0.8, wn(vec2(c, vWP2.y * 5.0 + uTime * (0.7 + r)))); normal = normalize(normal + mat3(viewMatrix) * vec3(1.0, 0.0, 1.0) * sign(x) * w * p * 0.3 + (wn(vWP2.xz * 23.0 + vWP2.y * 19.0) - 0.5) * 0.12); roughnessFactor *= mix(0.42, 0.16, max(w * p, smoothstep(0.6, 0.95, abs(vWN2.y)) * 0.6)); }` : ''}
         ${opts.ripple ? `{ vec2 q = vWP2.xz; vec2 s = vec2(cos(q.x * 4.1 + q.y * 2.3 + uTime * 0.9 + 1.4 * sin(q.y * 1.9 + uTime * 0.3)) + 0.5 * cos(q.x * 9.7 - q.y * 6.1 + uTime * 1.5), cos(q.y * 3.7 - q.x * 1.6 - uTime * 0.8 + 1.4 * sin(q.x * 2.3)) + 0.5 * cos(q.y * 8.9 + q.x * 5.3 + uTime * 1.3)) * 0.03; normal = normalize(normal + mat3(viewMatrix) * vec3(s.x, 0.0, s.y)); float m = 0.5 + 0.25 * sin(q.x * 1.7 + sin(q.y * 2.3 + uTime * 0.05)) + 0.25 * sin(q.y * 2.1 + sin(q.x * 1.3)); diffuseColor.a *= 0.8 + 0.35 * m; diffuseColor.rgb *= 0.7 + 0.8 * m; }` : ''}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        ${opts.leaf ? 'material.specularColor *= 0.08;' : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { vec3 upV = normalize((viewMatrix * vec4(0.25, 1.0, 0.15, 0.0)).xyz);
           float rel = clamp(1.0 + dot(normal - normalize(vNormal), upV) * 1.1, 0.35, 1.8);
