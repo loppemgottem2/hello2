@@ -77,7 +77,7 @@ export class Survival {
     if (/fire|boil|steam|burn|acid|electr|shock|breaker|explo|voltage|heat|refriger/.test(cause || '')) this.raw('skin', d * (/acid|boil|fire|burn/.test(cause) ? 1.5 : 0.7), cause[0].toUpperCase() + cause.slice(1)); if (/electr|shock|voltage/.test(cause || '')) this.raw('heart', d * 1.3, 'Electric shock');
     if (this.painless > 0) d *= 0.75;
     this.health -= d; this.cause = cause || this.cause; this.pain = Math.min(1, this.pain + d / 22); this.lastHurt = 0;
-    this.onHurt?.(d);
+    this.onHurt?.(d); this.onWhere?.(d, cause || this.cause);
     if (this.health <= 0) { this.health = 0; this.dead = true; }
   }
   // Skin broken: it bleeds for a while, and if nobody bandages it, it may go bad.

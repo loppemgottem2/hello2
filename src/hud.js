@@ -5,6 +5,7 @@ import { drawPaper } from './textures.js';
 import { clamp, lerp, damp, rnd, Rng } from './util.js';
 import { INV } from './items.js';
 import { Face } from './face.js';
+import { BodyMap } from './bodymap.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -109,7 +110,7 @@ export class Hud {
   constructor(onUse, renderer) {
     this.bar = new BloodBar(renderer); this.onUse = onUse; const r = $('stats'), more = $('more'); this.sel = null; this.el = {}; r.innerHTML = more.innerHTML = ''; // the 14 rows of 1.0.0 keep their exact places, the later ones stand beside them
     for (const k of KEYS) { const s = STATS[k], b = document.createElement('button'); b.className = 'stat'; b.setAttribute('aria-label', s.name); b.innerHTML = `<b></b><span class="tube"><i style="background:${s.color}"></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${s.icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); this.select(this.sel === k ? null : k); b.blur(); }; (KEYS.indexOf(k) < 14 ? r : more).append(b); this.el[k] = { b, f: b.querySelector('i'), g: b.querySelector('b'), sh: -1, gt: 0 }; }
-    this.face = new Face($('web'));
+    this.face = new Face($('web')); this.map = new BodyMap($('bodymap')); $('big').hidden = true;
   }
   select(k) { this.sel = k; for (const q of KEYS) this.el[q].b.classList.toggle('sel', q === k); const p = $('info'); p.hidden = !k; if (k) { const s = STATS[k]; p.innerHTML = `<b></b><p>${s.what}</p><dl><dt id="whyt">Why it went up</dt><dd id="why"></dd><dt>Goes up from</dt><dd>${s.up}</dd><dt>Comes down with</dt><dd>${s.down}</dd></dl>`; this.title = p.querySelector('b'); this.whyT = 0; } }
   // What actually pushed this bar up this round, biggest first.
@@ -125,6 +126,7 @@ export class Hud {
     const s = g.s, danger = clamp(1 - s.health / 60), bpm = 64 + danger * 70 + s.pain * 46 + (s.lastHurt < 8 ? 14 : 0) + g.fear * 40 + (g.pl.running ? 18 : 0);
     this.bt = (this.bt || 0) + dt; if (Math.abs(g.jolt) > Math.abs(this.bj || 0)) this.bj = g.jolt; // the liquid is painted 30 times a second, which looks the same and costs half
     if (this.bt > 0.03) this.bar.update(this.bt, s.health, g.sway, bpm, () => g.a.beat(0.05 + danger * 0.3 + s.pain * 0.16 + g.fear * 0.22), g.tilt, this.bj), (this.bt = this.bj = 0);
+    this.map.update(dt, g);
     for (const k of KEYS) { const e = this.el[k], v = Math.round(s.v[k]); if (e.sh !== v) { e.sh = v; e.f.style.height = v + '%'; e.b.classList.toggle('hot', v >= 65); e.b.classList.toggle('mid', v >= 40 && v < 65); } e.gt -= dt; if (e.gt <= 0 && s.gain[k] >= 1) { e.g.textContent = '+' + Math.round(s.gain[k]); s.gain[k] = 0; e.gt = 1.4; e.b.classList.remove('gain'); void e.b.offsetWidth; e.b.classList.add('gain'); } if (s.pulse[k]) { s.pulse[k] = 0; e.b.classList.remove('up'); void e.b.offsetWidth; e.b.classList.add('up'); } }
     if (this.sel && this.title) { const v = s.v[this.sel]; const how = v < 15 ? 'fine' : v < 40 ? 'raised' : v < 65 ? 'high' : v < 88 ? 'severe' : 'critical', c = 37 + (s.heat > 0 ? s.heat * 0.05 : s.heat * 0.09); const tx = this.sel === 'temperature' ? `Temperature: ${c.toFixed(1)} °C, ${v < 15 ? 'fine' : s.heat < 0 ? 'cold' : 'hot'}` : `${STATS[this.sel].name}: ${Math.round(v)} of 100, ${how}`; if (tx !== this.title.textContent) this.title.textContent = tx; this.whyT -= dt; if (this.whyT <= 0) { this.whyT = 0.4; this.why(s, this.sel); } }
     { const v = s.heat < 0 ? '#5aa9d6' : '#d9683a'; if (v !== this.heatC) this.el.temperature.f.style.background = this.heatC = v; }

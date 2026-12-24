@@ -5,6 +5,7 @@ import { mats } from './textures.js';
 import { Walker } from './nav.js';
 import { GUN } from './guns.js';
 import { clamp, damp, rnd } from './util.js';
+import { figureLimbs } from './limbs.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const EYE = [1.62, 1.14, 0.38], TALL = [1.76, 1.26, 0.46], AMMO = { pistol: 'ammo9', rifle: 'ammo5', bazooka: 'rocket' }, noFlesh = (c) => c.mat === 'flesh' || c.mat === 'glass';
 export class Worker {
@@ -29,7 +30,7 @@ export class Worker {
   shot(dmg, y, d, h = {}) {
     if (this.dead) return; if (this.puppet) { this.g.net.hitWorker(dmg, y); return; } const g = this.g, head = h.head || y - this.pos.y > TALL[this.stance] - 0.26; this.hp -= dmg * (head ? 2.6 : 1); this.aware = 1; g.a.burst({ f: 260, dur: 0.14, vol: 0.5, pos: this.pos }); this.voice(rnd(140, 190), 0.5); if (d) this.last = this.pos.clone().addScaledVector(d, -7).setY(this.pos.y); g.spill(this.pos.x + rnd(-0.2, 0.2), this.pos.y, this.pos.z + rnd(-0.2, 0.2), 0.16); if (this.hp <= 0) this.die(); else if (this.hp < 45 && !this.ran) { this.ran = true; this.state = 'flee'; this.t = 9; this.goal = null; } else if (this.state !== 'flee') { this.state = 'fight'; this.move = 0; }
   }
-  blast(p, R, k) { if (this.dead || this.puppet) return; const q = V(this.pos.x, this.pos.y + 0.8, this.pos.z), d = q.distanceTo(p); if (d < R * 1.1 && this.w.clear(p, q, noFlesh)) this.shot(130 * k * (1 - d / (R * 1.2)), this.pos.y + 0.8, q.sub(p).normalize()); }
+  blast(p, R, k) { if (this.dead || this.puppet) return; const q = V(this.pos.x, this.pos.y + 0.8, this.pos.z), d = q.distanceTo(p); if (d < R * 1.1 && this.w.clear(p, q, noFlesh)) { this.shot(130 * k * (1 - d / (R * 1.2)), this.pos.y + 0.8, q.sub(p).normalize()); if (this.dead && Math.random() < 0.2) figureLimbs(this.fig, 1 << ((Math.random() * 5) | 0)); } }
   // A blow by hand puts it off balance for a moment.
   stagger(d, k = 1) { const x = this.pos.x + d.x * 0.28 * k, z = this.pos.z + d.z * 0.28 * k; if (Math.abs(this.w.groundAt(x, z, this.pos.y, 0.4).y - this.pos.y) < 0.35) { this.pos.x = x; this.pos.z = z; this.w.resolve(this.pos, 0.25, this.pos.y + 0.4, this.pos.y + 1.6); } this.cool = Math.max(this.cool, 0.55 * k); this.err = 0.2; }
   die() { this.dead = true; this.deadT = 0; const g = this.g, r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); g.a.hit('concrete', this.pos); g.s.log('The facility worker goes down', 'good'); g.net?.workerDead(); { const at = (k, n, s) => g.layItem(k, V(this.pos.x + r.x * s, this.pos.y + 0.02, this.pos.z + r.z * s), n, 'wk' + k); at(this.kind, 1, 0.55 * this.fig.fall); at(AMMO[this.kind], 1, -0.5); if (this.pos.x % 1 < 0.4) at('gauze', 1, -0.75); this.fig.arm(null); } }

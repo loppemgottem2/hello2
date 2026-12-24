@@ -29,7 +29,7 @@ export class Player {
     if (p.y < -0.6) { const q = w.L.pool; p.x = clamp(p.x, q.x0 + 0.24, q.x1 - 0.24); p.z = clamp(p.z, q.z0 + 0.24, q.z1 - 0.24); } // the shaft has no way out but up
     const swim = this.inPool && p.y + 1.15 < WATER_Y; this.swim = swim; this.under = this.inPool && this.eyePos.y < WATER_Y - 0.02;
     this.running = wantRun && !swim && this.ground; this.moving = ml > 0.1 && !down && !stuck;
-    let sp = this.prone ? 0.62 : this.crouch ? 1.25 : wantRun ? 4.5 : 2.35; sp *= 1 - 0.5 * s.limp; sp *= 1 - 0.25 * clamp((s.v.energy - 60) / 40); sp *= this.slow;
+    let sp = this.prone ? 0.62 : this.crouch ? 1.25 : wantRun ? 4.5 : 2.35; sp *= 1 - 0.5 * s.limp; sp *= 1 - 0.25 * clamp((s.v.energy - 60) / 40); sp *= this.slow * (this.gait ?? 1);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); let wx = (mx * cy + mz * sy) * sp, wz = (-mx * sy + mz * cy) * sp;
 
     // ladders
@@ -66,7 +66,7 @@ export class Player {
     const target = this.out !== null ? STAND + (0.24 - STAND) * this.out : down ? 0.38 : this.prone && !swim ? PRONE : this.crouch && !swim ? CROUCH : STAND; this.eye = damp(this.eye, target, down ? 9 : 8, dt);
     const spd = Math.hypot(this.vel.x, this.vel.z); this.walk = damp(this.walk, this.ground && this.moving ? spd : 0, 8, dt);
     this.bob += spd * dt * (this.crouch ? 3.4 : this.running ? 2.35 : 2.9);
-    const limp = s.limp, b = Math.sin(this.bob * 2) * 0.02 * Math.min(1, this.walk / 2) - (limp * 0.075 * Math.max(0, Math.sin(this.bob)) * Math.min(1, this.walk)), sway = Math.cos(this.bob) * 0.014 * Math.min(1, this.walk / 2);
+    const limp = Math.max(s.limp, this.hop || 0), b = Math.sin(this.bob * 2) * 0.02 * Math.min(1, this.walk / 2) - (limp * 0.075 * Math.max(0, Math.sin(this.bob)) * Math.min(1, this.walk)), sway = Math.cos(this.bob) * 0.014 * Math.min(1, this.walk / 2);
     this.kick = damp(this.kick, 0, 7, dt); const tm = this.out !== null ? this.out : down ? Math.sin(Math.min(1, (this.tumbleMax - this.tumble) / this.tumbleMax) * Math.PI) : 0;
     this.roll = damp(this.roll, -mx * 0.012 + limp * 0.03 * Math.sin(this.bob) + tm * (this.out !== null ? 1.35 : 0.75) * (this.tumbleDir || 1), 8, dt);
     this.eyePos.set(p.x + cy * sway, p.y + this.eye + (swim ? Math.sin(s.time * 1.6) * 0.03 - 0.05 : b), p.z - sy * sway);
@@ -128,7 +128,7 @@ export class Player {
     if (this.inPool && this.pos.y < -2) return; this.onLand?.(h);
     if (h > 0.5) { this.a.step(this.surface, 2); this.eye -= Math.min(0.55, h * 0.16); }
     if (h > 2.1) {
-      const d = (h - 1.9) * 13, b = (h - 1.8) * 19; this.s.hurt(d, 'a fall'); this.s.add('bones', b, true); this.a.grunt(1); this.a.burst({ f: 900, dur: 0.06, vol: 0.5 }); this.knock(1.2);
+      const d = (h - 1.9) * 13, b = (h - 1.8) * 19; this.s.hurt(d, 'a fall'); this.s.add('bones', b, true); if (h > 3 && Math.random() < 0.4) this.onBang?.(clamp(h / 8, 0.3, 1)); this.a.grunt(1); this.a.burst({ f: 900, dur: 0.06, vol: 0.5 }); this.knock(1.2);
       this.s.log(this.s.v.bones > 45 ? 'You hear your knee crack. You can barely walk.' : 'You hit the ground hard.', 'bad');
     }
   }
@@ -156,6 +156,12 @@ export function makeHand(side, curl = 0.5) {
   // what hitting things does to it: swollen purple knuckles through the torn glove, then blood
   const bad = [new THREE.Group(), new THREE.Group()]; for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.0205 * -side, z = -0.082 + Math.abs(i - 1.3) * 0.005, a = mesh(new THREE.SphereGeometry(0.0128, 9, 7).scale(0.86, 0.72, 1.1), mats.bruise, x, 0.0062, z), b = mesh(new THREE.SphereGeometry(0.0098, 8, 6).scale(0.8, 0.55, 1.25), mats.gore, x + 0.002, 0.0132, z - 0.002); bad[0].add(a); bad[1].add(b); } bad[0].add(mesh(new THREE.SphereGeometry(0.03, 12, 8).scale(1.15, 0.36, 1.2), mats.bruise, 0, 0.0158, -0.05)); for (let i = 0; i < 3; i++) bad[1].add(mesh(new THREE.CapsuleGeometry(0.0028, 0.03 + i * 0.008, 3, 6).rotateX(Math.PI / 2), mats.gore, -0.02 + i * 0.019, 0.0262 - Math.abs(i - 1) * 0.0035, -0.052)); g.add(...bad); g.wound = (n) => bad.forEach((q, i) => (q.visible = n > i)); g.wound(0);
   g.curl(curl); g.side = side; return g;
+}
+
+// One that came off, lying on its side.
+export function limbProp(p) {
+  const g = new THREE.Group(), q = new THREE.Group(), A = p[0] === 'a', S = p.endsWith('L') ? -1 : 1, l = A ? 0.34 : 0.46, u = limb(A ? 0.052 : 0.072, A ? 0.036 : 0.052, l, A ? mats.shirt : mats.jeans); q.add(u, mesh(new THREE.SphereGeometry(A ? 0.05 : 0.07, 14, 9).scale(1, 0.4, 1), mats.gore), mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.05, 9), mats.bone, 0.006, -0.025, 0));
+  if (A) { const h = makeHand(S, 0.7); h.rotation.x = Math.PI / 2; h.position.y = l + 0.02; q.add(h); } else { const t = new THREE.SphereGeometry(0.06, 14, 10); t.scale(0.78, 2.05, 0.72); const s = mesh(t, mats.shoe, 0, l + 0.02, -0.05); s.rotation.x = 1.2; q.add(s); } q.rotation.z = Math.PI / 2; q.position.x = l / 2; g.add(q); g.traverse((o) => { o.castShadow = o.isMesh; }); return g;
 }
 
 class Arm {
@@ -201,6 +207,17 @@ class Body {
   // A vest over the shirt.
   wear(on) { if (!this.vest) { const v = (this.vest = new THREE.Group()), t = new THREE.LatheGeometry([[0.178, 0.07], [0.186, 0.2], [0.202, 0.36], [0.206, 0.44], [0.17, 0.52]].map(([x, y]) => new THREE.Vector2(x, y)), 26); t.scale(1.09, 1, 0.74); v.add(mesh(rep(t, 6, 4), mats.trash)); for (const s of [-1, 1]) v.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 0.03), mats.black, s * 0.075, 0.17, -0.143)); this.torso.add(v); } this.vest.visible = on; }
   arm(s) { return s < 0 ? this.L : this.R; }
+  // A wound shows where it was made.
+  mark({ p, a, b, k, r }) {
+    const S = p.endsWith('L') ? -1 : 1, near = p[0] === 'a'; let on, at, n; const ang = b * 1.3, ring = (rad, y) => { at = V(Math.sin(ang) * rad, y, -Math.cos(ang) * rad); n = V(Math.sin(ang), 0, -Math.cos(ang)); };
+    if (near) { const A = this.arm(S); if (a < 0.42) { on = A.up; ring(0.056, (a / 0.42) * 0.3); } else if (a < 0.84) { on = A.lo; ring(0.043, ((a - 0.42) / 0.42) * 0.27); } else { on = A.hand; at = V(b * 0.03, 0.02, -0.045); n = V(0, 1, 0); } } else if (p[0] === 'l') { const l = this.legs[S < 0 ? 0 : 1]; if (a < 0.47) { on = l.up; ring(0.079, (a / 0.47) * 0.44); } else if (a < 0.88) { on = l.lo; ring(0.06, ((a - 0.47) / 0.41) * 0.42); } else { on = l.shoe; at = V(b * 0.03, 0.088, -0.07); n = V(0, 1, 0); } } else if (p === 'head') return; else { on = this.torso; const y = p === 'chest' ? 0.5 - a * 0.23 : 0.25 - a * 0.2; at = V(b * 0.13, y, -0.128 * Math.sqrt(1 - (b * 0.72) ** 2)); n = V(b * 0.6, 0, -1).normalize(); }
+    const g = new THREE.Group(), dot = (x, y, s, h, m) => { const o = mesh(new THREE.SphereGeometry(1, 9, 6), m); o.position.set(x, y, 0); o.scale.set(s, s, h); g.add(o); return o; }; if (k === 'hole') { dot(0, 0, 0.021, 0.0035, mats.gore); dot(0, 0, 0.0075, 0.0062, mats.black); dot(0.002, -0.026, 0.009, 0.0028, mats.gore).scale.y = 0.024; } else if (k === 'cut') { dot(0, 0, 0.006, 0.0045, mats.gore).scale.x = 0.036; dot(0, 0, 0.0022, 0.0062, mats.black).scale.x = 0.028; } else if (k === 'bite') { dot(-0.006, 0, 0.004, 0.0035, mats.gore); dot(0.006, 0, 0.004, 0.0035, mats.gore); } else dot(0, 0, 0.026, 0.0032, mats.black).scale.y = 0.02;
+    g.position.copy(at); g.quaternion.setFromUnitVectors(V(0, 0, 1), n); g.rotateZ(r || 0); if (near) nearify(g); on.add(g); (this.marks ??= []).push(g); if (this.marks.length > 30) this.unmark();
+  }
+  unmark() { const m = this.marks?.shift(); if (m) { m.parent?.remove(m); m.traverse((o) => o.geometry?.dispose()); } }
+  // An arm or a leg that is no longer there, and the false one that can take its place.
+  lose(p) { const A = p[0] === 'a', S = p.endsWith('L') ? -1 : 1, l = A ? this.arm(S) : this.legs[S < 0 ? 0 : 1], end = A ? l.hand : l.shoe, k = Math.sign(l.up.scale.y); l.lo.visible = end.visible = false; l.up.scale.y = k * 0.55; if (!l.cap) { l.cap = mesh(new THREE.SphereGeometry(A ? 0.052 : 0.074, 14, 9).scale(1, 0.5, 1), mats.gore, 0, A ? 0.3 : 0.44, 0); if (A) nearify(l.cap); l.up.add(l.cap); } l.cap.visible = true; }
+  wearLimb(p) { const A = p[0] === 'a', S = p.endsWith('L') ? -1 : 1, l = A ? this.arm(S) : this.legs[S < 0 ? 0 : 1], end = A ? l.hand : l.shoe; l.lo.visible = end.visible = true; l.up.scale.y = Math.sign(l.up.scale.y); l.cap.visible = false; l.lo.material = mats.steel; l.lo.scale.x = l.lo.scale.z = 0.5; end.traverse((o) => { if (o.isMesh) o.material = A ? mats.dPlate : mats.rubber; }); const cuff = mesh(new THREE.CylinderGeometry(A ? 0.056 : 0.082, A ? 0.05 : 0.074, 0.09, 16), mats.black, 0, A ? 0.27 : 0.4, 0); l.up.add(cuff); if (A) { nearify(l.lo); nearify(end); nearify(cuff); } }
   wound(s, n) { this.arm(s).hand.wound(n); }
   // The hand that does things. It changes when the other one is broken.
   setMain(s) { this.main = s; this.arm(s).hand.add(this.wrench); }
@@ -243,7 +260,7 @@ class Body {
       }
       if (p.pressing && s === M) { t = cam(s * 0.09, -0.1 + Math.sin(p.s.time * 9) * 0.002, -Math.min(0.55, p.pressDist - 0.12)); q = E(1.15, 0, 0); c = 0.08; sp = 16; }
       // a broken one is only held against the body, and swings from the wrist
-      if (arm.broken) { const j = Math.sin(p.s.time * 2.1 + ph * 2) * (0.07 + 0.16 * w); t = V(s * 0.21, -0.29 * k + 0.012 * sw, -0.34); q = Q(-1.35 + j, s * 0.75, -s * 1.5 + j * 1.6); c = 0.16 + j * 0.3; sp = 9; }
+      if (arm.broken) { const j = Math.sin(p.s.time * 2.1 + ph * 2) * (0.07 + 0.16 * w); t = V(s * 0.21, -0.29 * k + 0.012 * sw, -0.34); q = Q(-1.35 + j, s * 0.75, -s * 1.5 + j * 1.6); c = 0.16 + j * 0.3; sp = 9; if (!arm.lo.visible) t = V(s * 0.42, -0.72 * k, -0.12); }
       arm.solve(sh, t, q, c, dt, sp);
     }
     const f = this.torch; f.visible = this.torchOut > 0.05; const hp = this.R.hand; f.position.copy(hp.position).add(V(0.002, -0.032, -0.062).applyQuaternion(hp.quaternion)); f.quaternion.copy(E(0.05 + this.pull * 1.5, 0.05, 0)); this.wrench.visible = !!this.hasWrench && act?.type === 'hit' && !p.armed;
