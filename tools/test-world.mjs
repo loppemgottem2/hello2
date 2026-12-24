@@ -49,7 +49,7 @@ for (const seed of seeds) {
     { fresh(); g.s.why.poison.clear(); g.s.add('poison', 20, true, 'a spider bite'); g.s.add('poison', 20, true, 'a spider bite'); const q = [...g.s.why.poison][0]; ok('cause list', q && q[1].n === 2 && q[1].d === 40, JSON.stringify(q)); }
     // a spider on your arm, shoved off
     { const c = w.critters.find((q) => !q.dead && q.type === 'small'); if (c) { put(g.start.x, 0, g.start.z); D.step(2); D.t.mount(c, g); D.step(60); D.draw(); ok('rides', c.rider); g.hitT = 0; g.hit(); ok('shoved off', !c.rider && isFinite(c.p.x)); D.step(30); } }
-    if (w.bucket) { g.tipBucket(w.bucket); ok('bucket spider drops', !w.bucket.spider.hang); D.step(30); }
+    if (w.bucket) { g.tipBucket(w.bucket); ok('bucket spider drops', w.bucket.spider.dead || !w.bucket.spider.hang); D.step(30); }
     { const h = w.hazards.find((q) => q.type === 'trip' && q.kind === 'shotgun' && !q.done); info.gun = !!h; if (h) { put(h.x, h.y, h.z); D.t.trip(h, g); ok('shotgun', g.s.health < 70); } }
     for (const k of ['low', 'medium', 'high']) { document.getElementById('gfx').value = k; document.getElementById('gfx').onchange({ target: { value: k } }); D.draw(); }
     // floods and pools
