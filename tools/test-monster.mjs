@@ -1,0 +1,15 @@
+// The thing walks from many places to many others: it must always arrive, and only ever hide out of sight.
+// node tools/test-monster.mjs <first seed> <count> [trips]
+import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); let pw; try { pw = require('playwright'); } catch { pw = require('/opt/node22/lib/node_modules/playwright'); }
+const [,, a0, n, T='24'] = process.argv; const b=await pw.chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await b.newPage({viewport:{width:320,height:200}});
+p.on('pageerror',e=>console.log('PE',e.message)); await p.goto(`file://${process.cwd()}/index.html?lowres=1`); await p.evaluate(()=>{window.__manual=true;});
+let tot=0,bad=0; const types={};
+for(let s=+a0;s<+a0+ +n;s++){ await p.evaluate(s=>window.__dbg.begin(s),s); const r=await p.evaluate((T)=>{ const g=__dbg.g,w=g.w,e=g.ent,out=[]; const O=w.open(g.L.spawn), as=w.areas.filter(a=>O.has(a.room.id*2+a.level)||O.has(a.room.id*2)||!1); const cnt={r:w.areas.length,o:as.length}; let n=0; const sp=w.spots.filter(q=>q.room.id!==g.L.spawn&&w.canReach(q)); const ty={cnt,all:sp.length,hid:sp.filter(q=>w.hidden(q)).length,hide:w.hideout?.type,h:{}}; for(const q of sp) if(w.hidden(q)) ty.h[q.type]=(ty.h[q.type]||0)+1;
+ for(let k=0;k<T;k++){ const A=as[(k*7+3)%as.length],B=as[(k*5+1)%as.length]; if(A===B) continue; const q=w.freeSpot(A,.35,{mark:false,allowReserved:true}),z=w.freeSpot(B,.35,{mark:false,allowReserved:true}); if(!q||!z) continue; n++;
+  const pl=g.pl; pl.pos.set(z.x,B.y,z.z); pl.eyePos.set(z.x,B.y+1.64,z.z); g.s.health=100; g.s.dead=false; g.left=1500; g.strikes=0; g.inLocker=null;
+  if(k%2&&sp.length){ const S=sp[k%sp.length]; e.hide(S); e.emerge(pl); e.t=0; } else { e.pos.set(q.x,A.y,q.z); e.state='hunt'; }
+  e.next=0; e.swimming=false; e.feet.p=e.feet.hop=null; e.final=true; let still=0,ax=e.pos.x,az=e.pos.z,ay=e.pos.y,worst=0,ok=false,wp;
+  const from=e.pos.toArray().map(v=>+v.toFixed(1)); for(let i=0;i<1500;i++){ g.s.health=100; g.s.dead=false; g.over=false; e.update(1/30,pl,g); w.anims=w.anims.filter(f=>!f(1/30)); pl.tumble=0; const d=Math.hypot(e.pos.x-pl.pos.x,e.pos.z-pl.pos.z); if(e.state==='hunt'&&d<1.4&&Math.abs(e.pos.y-pl.pos.y)<1){ok=true;break;} if(Math.hypot(e.pos.x-ax,e.pos.z-az)+Math.abs(e.pos.y-ay)>.6){ax=e.pos.x;az=e.pos.z;ay=e.pos.y;still=0;} else {still+=1/30; if(still>worst){worst=still;wp=e.pos.toArray().map(v=>+v.toFixed(1));}} }
+  if(!ok||worst>6) out.push({ok,worst:+worst.toFixed(1),at:wp,from,to:[z.x,B.y,z.z].map(v=>+v.toFixed(1)),A:A.kind+A.level,B:B.kind+B.level+(B.zone.is||''),path:e.feet.p?.length+'/'+e.feet.p?.full,st:e.state}); }
+ return {n,out,ty}; },+T); tot+=r.n; bad+=r.out.length; types[r.ty.hide]=(types[r.ty.hide]||0)+1; console.log(s,JSON.stringify(r.ty)); for(const o of r.out) console.log('   ',JSON.stringify(o)); }
+console.log('trips',tot,'bad',bad,JSON.stringify(types)); await b.close(); process.exit(bad ? 1 : 0);

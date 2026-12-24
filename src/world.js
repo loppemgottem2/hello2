@@ -138,6 +138,17 @@ export class World {
     if (r.c.ceil) for (const s of this.spots) if (s.type === 'ceiling' && Math.abs(s.pos.y - r.p.y) < 0.6 && dist2(s.pos.x, s.pos.z, r.p.x, r.p.z) < 0.7) return s;
     return null;
   }
+  // The rooms you can get to without opening a hidden wall or a room full of water.
+  open(from) {
+    const L = this.L, k = (r, l) => r * 2 + (L.rooms[r].dbl && L.rooms[r].kind !== 'atrium' ? 0 : l), seen = new Set([k(from, 0)]), at = L.atrium.room; for (let more = true; more;) { more = false; for (const d of L.doors) { if (d.door?.secretly || d.door?.drown) continue; const a = k(d.a, d.level), b = k(d.b, d.level); if (seen.has(a) !== seen.has(b)) { seen.add(a); seen.add(b); more = true; } } if (seen.has(at * 2) !== seen.has(at * 2 + 1)) { seen.add(at * 2); seen.add(at * 2 + 1); more = true; } } return seen; }
+  hides() { const o = this.open(this.L.spawn), L = this.L; return this.spots.filter((s) => s.room.id !== L.spawn && (o.has(s.room.id * 2 + s.level) || o.has(s.room.id * 2)) && this.hidden(s) && this.canReach(s)); }
+  // Really out of sight: shut away or down a hole, or at least not something you see from the doorway.
+  hidden(s) {
+    if (s.hid !== undefined) return s.hid; if (s.cover || ['pipe', 'vent', 'tank', 'drain', 'ceiling', 'locker'].includes(s.type)) return (s.hid = true);
+    const y = s.area.y + 1.62, free = (c) => c.spot === s || c.door || c.mat === 'flesh', sees = (x, z) => { const e = V(x, y, z), d = V().subVectors(e, s.pos), l = d.length(); return d.dot(s.face) / l > 0.1 && this.clear(s.pos, e, free); };
+    let n = 0, k = 0; const r = s.room; for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) { const x = r.x0 + ((r.x1 - r.x0) * i) / 8, z = r.z0 + ((r.z1 - r.z0) * j) / 8; if (this.solidAt(s.area, x, z)) continue; n++; if (sees(x, z)) k++; }
+    return (s.hid = k / Math.max(1, n) < 0.4 && !s.area.doors.some((d) => sees(d.px + Math.sign(s.pos.x - d.px) * (d.axis === 'x' ? 0.4 : 0), d.pz + Math.sign(s.pos.z - d.pz) * (d.axis === 'x' ? 0 : 0.4))));
+  }
   // Can someone stand (or crouch, or float) somewhere, look into this opening and hit it?
   canReach(s) {
     if (s.reach !== undefined) return s.reach;
@@ -505,7 +516,7 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       for (const k of [0.33, 0.67]) { const q = pt(t0 + (t1 - t0) * k, 0); this.post(q.x, H, q.z, 0.08, H + 1.08, 'metal', { rail: true }); }
     }
     this.stairs(L.stairs[0], zone);
-    { const q = L.stairs[0].steps[7], x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, ar = this.areas.find((k) => k.room.id === r.id && k.level === 0), side = rng.sign(), f = a.sdir < 2 ? V(0, 0, side) : V(side, 0, 0); this.addSpot({ type: 'nook', area: ar, pos: V(x, 0.62, z), face: f, r: 0.55, scale: 0.95, ghost: this.col(x - 0.26, 0.2, z - 0.26, x + 0.26, 1.1, z + 0.26, 'flesh', { on: false }) }); this.spots.at(-1).ghost.spot = this.spots.at(-1); }
+    { const q = L.stairs[0].steps[7], x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, ar = this.areas.find((k) => k.room.id === r.id && k.level === 0) ; rng.sign(); /* under the open stairs there is nothing to hide behind */ }
     this.ladder(a.cx + Math.cos(a.ladder) * (a.R - 0.12), a.cz + Math.sin(a.ladder) * (a.R - 0.12), 0, H + 1, V(Math.cos(a.ladder), 0, Math.sin(a.ladder)), zone.key);
     // great vessel that rises through the opening
     const va = a.ladder + (Math.cos(a.ladder - dirAng) < -0.9 ? 0.95 : (Math.sin(a.ladder - dirAng) > 0 ? 1 : -1) * 0.95), vx = a.cx + Math.cos(va) * 2.9, vz = a.cz + Math.sin(va) * 2.9;
