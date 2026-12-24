@@ -48,12 +48,11 @@ export const DRUGS = {
   rot: { text: 'Whatever that was, it went bad years ago.', lasts: 20, end: 'The shaking stops.', after: () => {} },
 };
 
-const SHOW = new Set(['Time', 'Exertion', 'The dark']); // slow everyday drift: listed, but no number pops up
 export class Survival {
   constructor(log) {
     this.log = log; this.time = 0; this.health = 100; this.pain = 0; this.dead = false; this.cause = '';
     this.v = Object.fromEntries(KEYS.map((k) => [k, 0])); this.floor = {}; this.said = {}; this.ill = []; this.heat = 0; // heat: -100 frozen to 100 boiling
-    this.respirator = false; this.painless = 0; this.lastHurt = 99; this.pulse = {}; this.bleed = 0; this.drug = null; this.why = Object.fromEntries(KEYS.map((k) => [k, new Map()])); this.gain = {}; this.ctx = null; this.cuts = 0; this.vein = 0; this.guard = 0; this.fullMask = false; this.tired = 10;
+    this.respirator = false; this.painless = 0; this.lastHurt = 99; this.pulse = {}; this.bleed = 0; this.drug = null; this.why = Object.fromEntries(KEYS.map((k) => [k, new Map()])); this.ctx = null; this.cuts = 0; this.vein = 0; this.guard = 0; this.fullMask = false; this.tired = 10;
   }
   say2(id, on, t, gap) { if (on) this.say(id, t, gap, 'bad'); }
   // How much of bad air gets through what is on your face.
@@ -61,7 +60,7 @@ export class Survival {
   // An opened vein does not stop by itself.
   cutVein(k = 1, how = 'Blood is pumping out of you. You need gauze.') { if (this.dead) return; if (this.vein < k) this.log(how, 'bad'); this.vein = Math.max(this.vein, k); this.bleed = Math.max(this.bleed, 30 * k); this.cuts++; this.drain(3 * k, 'a cut vein'); }
   // Every rise is written down with its reason, so the bars can explain themselves.
-  note(k, d, why, n = 0) { why = why || (this.ctx && this.time - this.ctxT < 0.05 ? this.ctx : null); if (!why || d <= 0) return; why = why[0].toUpperCase() + why.slice(1); const m = this.why[k], q = m.get(why) || { n: 0, d: 0, t: 0 }; q.n += n; q.d += d; q.t = this.time; m.set(why, q); if (!SHOW.has(why)) this.gain[k] = (this.gain[k] || 0) + d; }
+  note(k, d, why, n = 0) { why = why || (this.ctx && this.time - this.ctxT < 0.05 ? this.ctx : null); if (!why || d <= 0) return; why = why[0].toUpperCase() + why.slice(1); const m = this.why[k], q = m.get(why) || { n: 0, d: 0, t: 0 }; q.n += n; q.d += d; q.t = this.time; m.set(why, q); }
   raw(k, d, why, n) { const a = this.v[k]; this.v[k] = clamp(a + d, this.floor[k] || 0, 100); if (d > 0) this.note(k, this.v[k] - a, why, n); }
   add(k, d, quiet, why) {
     this.raw(k, d, why, 1);
@@ -119,7 +118,7 @@ export class Survival {
 
     for (const i of this.ill) {
       const d = ILL[i.id];
-      if (!i.on) { i.t -= dt; if (i.t <= 0) { i.on = 0.01; this.log(d.start, 'bad'); this.gain.disease = (this.gain.disease || 0) + d.danger * 13; this.pulse.disease = 1; } continue; }
+      if (!i.on) { i.t -= dt; if (i.t <= 0) { i.on = 0.01; this.log(d.start, 'bad'); this.pulse.disease = 1; } continue; }
       this.ctx = d.name; this.ctxT = this.time; i.on += dt; d.tick(this, dt); if (d.hurt) this.drain(d.hurt * dt * Math.min(1, 0.4 + i.on / 120), d.cause);
     }
     this.ctx = null; if (this.vein) { this.bleed = Math.max(this.bleed, 24 * this.vein); this.drain(0.42 * this.vein * dt, 'bleeding out'); this.say('vein', 'Blood keeps pumping out of you. Gauze would stop it.', 22, 'bad'); } if (this.bleed > 0) this.drain(0.12 * dt, 'blood loss');
