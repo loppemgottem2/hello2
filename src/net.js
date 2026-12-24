@@ -4,6 +4,7 @@ import { Peer } from 'peerjs';
 import { Figure } from './figure.js';
 import { mats } from './textures.js';
 import { damp } from './util.js';
+import { DO } from './sync.js';
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]), A = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const AB = 'BCDFGHJKLMNPQRSTVWXZ', PRE = 'rid-the-thing-', MAX = 4;
 const opts = () => { const q = new URLSearchParams(location.search).get('peer'); if (!q) return { debug: 0 }; const [host, port] = q.split(':'); return { host, port: +port, path: '/', secure: false, debug: 0 }; };
@@ -21,6 +22,9 @@ export class Net {
   to1(id, m) { if (this.host) { this.links.find((c) => c.pid === id)?.send(m); } else this.send({ t: 'fwd', to: id, m }); }
   // Something that changed the building for good. Kept, so somebody who joins later finds it changed too.
   ev(m) { if (!this.on || this.quiet) return; m = { t: 'ev', ...m }; if (this.host) this.log.push(m); this.send(m); }
+  // Something that happened just now, for everybody to see. With `keep`, late joiners get it too.
+  tell(n, a = {}, keep) { if (!this.on || this.quiet) return; const m = { t: 'do', n, a, id: this.id }; if (keep && this.host) this.log.push({ ...m, keep }); this.send(keep ? { ...m, keep } : m); }
+  punch(q, n, d, w) { this.to1(q.id, { t: 'punch', id: this.id, n: +n.toFixed(1), d: Array.isArray(d) ? d : [+d.x.toFixed(2), +d.z.toFixed(2)], w }); }
   gone(id) { const q = this.others.find((o) => o.id === id); if (!q) return; q.fig?.dispose(); this.others = this.others.filter((o) => o !== q); this.game()?.s.log('A friend left the game'); this.onchange(); }
   // The host (re)started: a new building for everyone.
   begun(g) { if (!this.on) return; for (const q of this.others) q.fig = null; g.ent.puppet = !this.host; if (g.worker) g.worker.puppet = !this.host; if (this.host) { this.seed = g.seed; this.log = []; this.send({ t: 'start', seed: g.seed }); } else this.send({ t: 'ready' }); }
@@ -32,12 +36,14 @@ export class Net {
     if (m.t === 'ready') { if (g) c.send({ t: 'state', left: g.left, log: this.log, spot: g.w.spots.indexOf(g.ent.spot), dead: g.worker?.dead }); return; }
     if (!g || g.seed !== this.seed) return;
     if (m.t === 'fwd') { if (m.to === 1) this.get({ ...m.m, id }, c); else this.to1(m.to, { ...m.m, id }); return; }
-    if (m.t === 'state') { this.quiet = true; g.left = m.left; for (const e of m.log) this.apply(g, e, true); this.spot(g, m.spot); if (m.dead && g.worker && !g.worker.dead) g.worker.die(); this.quiet = false; return; }
+    if (m.t === 'state') { this.quiet = true; g.left = m.left; for (const e of m.log) try { if (e.t === 'do') DO[e.n]?.(g, e.a, e.id, this, true); else this.apply(g, e, true); } catch (x) { console.warn('net', x.message); } this.spot(g, m.spot); if (m.dead && g.worker && !g.worker.dead) g.worker.die(); this.quiet = false; return; }
     if (m.t === 'p') { let q = this.others.find((o) => o.id === id); if (!q) { q = { id, live: true, x: m.p[0], y: m.p[1], z: m.p[2], yaw: m.y }; this.others.push(q); g.s.log('A friend is in the building', 'good'); this.onchange(); } Object.assign(q, { to: m.p, tyaw: m.y, pitch: m.i, crouch: m.s === 1, prone: m.s === 2, torch: m.l, kind: m.k, v: m.v, sd: m.d, live: !m.x }); if (this.host) this.send({ ...m, id }, c); return; }
     if (m.t === 'bye') { this.gone(m.id); return; }
     if (m.t === 'ev') { if (this.host) { this.log.push(m); this.send(m, c); } this.quiet = true; try { this.apply(g, m); } finally { this.quiet = false; } return; }
     if (m.t === 'shot') { const o = V(m.o), d = V(m.d); if (m.k === 'nade') g.guns.grenade(o, d, m.w || id); else { g.guns.bang(m.k, o, false); if (m.k === 'bazooka') g.guns.rocket(o, d, m.w || id); else { const r = g.w.ray(o, d, 40), e = o.clone().addScaledVector(d, r ? r.t : 40); g.guns.line(o, e); if (r) g.guns.mark(r); } } if (this.host) this.send({ ...m, id }, c); return; }
     if (m.t === 'hurt') { g.guns.struck(m.n, g.pl.pos.y + (m.h ? g.pl.eye + 0.05 : 1), false, m.w || id); return; }
+    if (m.t === 'punch') { g.punched(m.n, m.d, m.w === 'worker' ? 'the facility worker' : 'a friend'); return; }
+    if (m.t === 'do') { if (this.host) { m.id = m.id || id; if (m.keep) this.log.push(m); this.send(m, c); } this.quiet = true; try { DO[m.n]?.(g, m.a, m.id, this); } finally { this.quiet = false; } return; }
     if (m.t === 'strike') { g.strike(m.f); return; }
     if (m.t === 'e') { const e = g.ent; e.to = m; if (e.state !== m.s && !(e.state === 'dissolve' || e.state === 'gone')) { if (m.s === 'hidden') { this.spot(g, m.i); } else { if (e.state === 'hidden') { e.pos.set(...m.p); if (m.s === 'emerge') g.a.scream(e.pos); e.torso.scale.set(1, 1, 1); e.g.scale.setScalar(1); e.mat.uniforms.uFade.value = 0; } e.state = m.s; e.t = 0; } } if (m.c !== undefined) g.left = m.c; return; }
     if (m.t === 'w') { const w = g.worker; if (w && !w.dead) w.to = m.n; return; } if (m.t === 'wd') { if (g.worker && !g.worker.dead) g.worker.die(); return; }

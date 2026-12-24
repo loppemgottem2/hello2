@@ -134,7 +134,7 @@ export class Player {
 }
 
 // ---- body --------------------------------------------------------------------
-const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; return o; };
+const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.frustumCulled = false; o.receiveShadow = true; return o; };
 const rep = (g, u, v) => { const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * u, t.getY(i) * v); return g; };
 function limb(r0, r1, l, m) { const g = new THREE.CylinderGeometry(r1, r0, l, 14, 6); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / l + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.045 * Math.sin(y * 21 + a * 2) + 0.03 * Math.sin(y * 9 - a * 3); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); rep(g, 1.2, 1.4); g.translate(0, l / 2, 0); return mesh(g, m); }
 
@@ -152,6 +152,8 @@ export function makeHand(side, curl = 0.5) {
   }
   const th = new THREE.Group(); th.position.set(side * -0.036, -0.008, -0.03); const t1 = mesh(new THREE.CapsuleGeometry(0.0128, 0.034, 4, 8), m); t1.rotation.x = Math.PI / 2; t1.position.z = -0.017; th.add(t1); const t2 = new THREE.Group(); t2.position.z = -0.036; const t2m = mesh(new THREE.CapsuleGeometry(0.0115, 0.026, 4, 8), m); t2m.rotation.x = Math.PI / 2; t2m.position.z = -0.013; t2.add(t2m); th.add(t2); th.rotation.y = side * 0.7; g.add(th); g.thumb = th;
   g.curl = (c) => { for (const f of g.fingers) f.forEach((q, j) => (q.rotation.x = -c * [1.15, 1.45, 1.0][j])); th.rotation.x = -c * 0.75; th.rotation.y = side * (0.75 - c * 0.95); t2.rotation.x = -c * 0.7; };
+  // what hitting things does to it: swollen purple knuckles through the torn glove, then blood
+  const bad = [new THREE.Group(), new THREE.Group()]; for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.0205 * -side, z = -0.082 + Math.abs(i - 1.3) * 0.005, a = mesh(new THREE.SphereGeometry(0.0128, 9, 7).scale(0.86, 0.72, 1.1), mats.bruise, x, 0.0062, z), b = mesh(new THREE.SphereGeometry(0.0098, 8, 6).scale(0.8, 0.55, 1.25), mats.gore, x + 0.002, 0.0132, z - 0.002); bad[0].add(a); bad[1].add(b); } bad[0].add(mesh(new THREE.SphereGeometry(0.03, 12, 8).scale(1.15, 0.36, 1.2), mats.bruise, 0, 0.0158, -0.05)); for (let i = 0; i < 3; i++) bad[1].add(mesh(new THREE.CapsuleGeometry(0.0028, 0.03 + i * 0.008, 3, 6).rotateX(Math.PI / 2), mats.gore, -0.02 + i * 0.019, 0.0262 - Math.abs(i - 1) * 0.0035, -0.052)); g.add(...bad); g.wound = (n) => bad.forEach((q, i) => (q.visible = n > i)); g.wound(0);
   g.curl(curl); g.side = side; return g;
 }
 
@@ -188,13 +190,19 @@ class Body {
       for (let i = 0; i < 3; i++) { const l = mesh(new THREE.BoxGeometry(0.05, 0.006, 0.008), mats.white); l.position.set(0, 0.088 - i * 0.007, -0.045 - i * 0.025); l.rotation.x = -0.25; shoe.add(l); }
       g.add(up, lo, shoe); return { s, up, lo, shoe };
     });
-    this.L = new Arm(-1, this.arms); this.R = new Arm(1, this.arms); this.act = null;
+    this.L = new Arm(-1, this.arms); this.R = new Arm(1, this.arms); this.act = null; this.main = -1;
     // flashlight
     const f = (this.torch = new THREE.Group()), cy = (r0, r1, l, z, m) => { const q = mesh(new THREE.CylinderGeometry(r0, r1, l, 20), m); q.rotation.x = Math.PI / 2; q.position.z = z; f.add(q); return q; };
     cy(0.0175, 0.0175, 0.15, 0, mats.black); for (let i = 0; i < 9; i++) cy(0.0187, 0.0187, 0.004, 0.055 - i * 0.012, mats.rubber); cy(0.0185, 0.0185, 0.012, 0.079, mats.steel); cy(0.0175, 0.03, 0.035, -0.09, mats.black); cy(0.031, 0.031, 0.03, -0.12, mats.black); cy(0.0325, 0.0325, 0.005, -0.134, mats.steel);
     this.lens = mesh(new THREE.CircleGeometry(0.027, 20), new THREE.MeshBasicMaterial({ color: 0x222222 }));  this.lens.position.z = -0.1355; this.lens.rotation.y = Math.PI; f.add(this.lens); const sw = mesh(new THREE.BoxGeometry(0.01, 0.006, 0.022), mats.red); sw.position.set(0, 0.019, -0.045); f.add(sw); this.arms.add(f);
     this.wrench = new THREE.Group(); this.L.hand.add(this.wrench); this.wrench.visible = false; nearify(this.arms); this.torchOut = 0; this.pull = 0; this.reach = 1; pl.w.scene.add(g, this.arms);
   }
+  // A vest over the shirt.
+  wear(on) { if (!this.vest) { const v = (this.vest = new THREE.Group()), t = new THREE.LatheGeometry([[0.178, 0.07], [0.186, 0.2], [0.202, 0.36], [0.206, 0.44], [0.17, 0.52]].map(([x, y]) => new THREE.Vector2(x, y)), 26); t.scale(1.09, 1, 0.74); v.add(mesh(rep(t, 6, 4), mats.trash)); for (const s of [-1, 1]) v.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 0.03), mats.black, s * 0.075, 0.17, -0.143)); this.torso.add(v); } this.vest.visible = on; }
+  arm(s) { return s < 0 ? this.L : this.R; }
+  wound(s, n) { this.arm(s).hand.wound(n); }
+  // The hand that does things. It changes when the other one is broken.
+  setMain(s) { this.main = s; this.arm(s).hand.add(this.wrench); }
   play(type, dur) { this.act = { type, t: 0, dur }; }
   update(dt) {
     const p = this.p, g = this.g, k = p.eye / STAND, swim = p.swim, ph = p.bob, w = Math.min(1, p.walk / 2.2), back = 0.13 + 0.05 * Math.max(0, -p.pitch);
@@ -214,27 +222,29 @@ class Body {
     // How much room is there in front of the hands? Pull them in before they reach a wall.
     { const o = p.eyePos, f = p.fwd, h0 = p.w.ray(o, f, 0.95), tip = cam(0.225, -0.2, -0.52).applyAxisAngle(V(0, 1, 0), p.yaw), l = tip.length(), h1 = p.w.ray(o, tip.divideScalar(l), l + 0.06), low = cam(0.1, -0.24, -0.4).applyAxisAngle(V(0, 1, 0), p.yaw), l2 = low.length(), h2 = p.w.ray(o, low.divideScalar(l2), l2 + 0.05); const need = Math.max(h0 ? 0.56 - h0.t : 0, h1 ? l + 0.06 - h1.t : 0, h2 ? l2 + 0.05 - h2.t : 0); this.pull = damp(this.pull, clamp(need, 0, 0.34), need > this.pull ? 26 : 8, dt); this.reach = h0 ? h0.t : 1; }
     if (this.act) { this.act.t += dt / this.act.dur; if (this.act.t >= 1) this.act = null; } if (p.armed && this.act?.type === 'hit') this.act = null;
-    const act = this.act, hold = p.torchHeld;
+    const act = this.act, hold = p.torchHeld && !this.R.broken && !(this.main > 0 && (p.armed || p.carrying)), M = this.main;
     this.torchOut = damp(this.torchOut, hold ? 1 : 0, 9, dt);
     for (const arm of [this.L, this.R]) {
       const s = arm.side, sh = cam(0, 0, 0).add(V(s * 0.19, -0.25 * k, 0.1)).add(cam(0, 0, 0.02)), o = s > 0 ? Math.PI : 0, sw = Math.sin(ph + o) * w;
-      let t = V(s * (0.27 - 0.05 * w), lerp(-0.66, -0.37, w * (0.55 + 0.45 * sw)) * k, lerp(-0.08, -0.17 - 0.27 * sw, w)), q = Q(-0.7 + 1.1 * w * (0.4 + 0.6 * sw), s * 0.25, s * 1.15), c = 0.55, sp = 12;
+      let t = V(s * (0.27 - 0.05 * w), lerp(-0.66, -0.37, w * (0.55 + 0.45 * sw)) * k, lerp(-0.08, -0.17 - 0.27 * sw, w)), q = Q(-0.7 + 1.1 * w * (0.4 + 0.6 * sw), s * 0.25, -s * 1.3), c = 0.55, sp = 12;
       if (p.running) t.y += 0.06;
-      if (swim) { const st = Math.sin((p.stroke || 0) * 2.4); t = cam(s * (0.2 + 0.2 * Math.max(0, st)), -0.16, -0.42 - 0.1 * -st); q = E(0.1, -s * 0.2 - s * 0.6 * Math.max(0, st), s * 0.7); c = 0.12; }
+      if (swim) { const st = Math.sin((p.stroke || 0) * 2.4); t = cam(s * (0.2 + 0.2 * Math.max(0, st)), -0.16, -0.42 - 0.1 * -st); q = E(0.1, -s * 0.2 - s * 0.6 * Math.max(0, st), s * 0.45); c = 0.12; }
       if (p.onLad) { t = cam(s * 0.2, 0.02 + 0.16 * Math.sin(p.pos.y * 5 + o), -0.36); q = E(0.3, 0, 0); c = 0.9; }
-      if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; const u = this.pull; t = cam(0.235 + bx - u * 0.1, y + by - u * 0.22, -0.27 + u * 0.78); q = E(0.16 + u * 1.3, 0.42, 1.25); c = 0.8; sp = 26; }
-      if (s < 0 && p.armed) { const b = p.armed === 'bazooka', r = p.armed === 'rifle'; t = b ? cam(-0.17, -0.2, -0.3) : r ? cam(-0.06, -0.19, -0.52) : cam(-0.065, -0.19, -0.42); q = E(0.35, -0.1, -0.9); c = 0.85; sp = 26; }
-      if (s < 0 && p.carrying) { t = cam(-0.15, -0.21 + Math.sin(p.s.time * 1.7) * 0.004, -0.42); q = E(0.5, -0.35, -1.45); c = 0.5; sp = 14; }
-      if (act && (act.hand === s || (!act.hand && s < 0) || act.type === 'cuff')) {
+      if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; const u = this.pull; t = cam(0.265 + bx - u * 0.1, y - 0.015 + by - u * 0.22, -0.285 + u * 0.78); q = E(0.2 + u * 1.3, 0.62, -2.2); c = 0.72; sp = 26; }
+      if (s === M && p.armed) { const b = p.armed === 'bazooka', r = p.armed === 'rifle'; t = b ? cam(-0.17, -0.2, -0.3) : r ? cam(-0.06, -0.19, -0.52) : cam(-0.065, -0.19, -0.42); q = E(0.35, s * 0.1, -s * 2.2); c = 0.62; sp = 26; }
+      if (s === M && p.carrying) { t = cam(s * 0.15, -0.235 + Math.sin(p.s.time * 1.7) * 0.004, -0.42); q = E(0.3, s * 0.35, -s * 2.8); c = 0.5; sp = 14; }
+      if (act && (act.hand === s || (!act.hand && s === M) || act.type === 'cuff')) {
         const e = Math.sin(Math.min(1, act.t) * Math.PI);
-        if (act.type === 'hit') { t = cam(s * lerp(0.26, 0.04, e), lerp(-0.3, -0.07, e), lerp(-0.2, -Math.min(0.56, Math.max(0.24, this.reach - 0.09)), e)); q = E(0.1, 0, s * 0.3); c = 1; sp = 40; }
-        if (act.type === 'grab') { t = cam(s * lerp(0.24, 0.05, e), lerp(-0.32, -0.16, e), lerp(-0.22, -Math.min(0.5, Math.max(0.24, this.reach - 0.1)), e)); q = E(-0.2, 0, s * 0.5); c = 0.15 + 0.7 * act.t; sp = 22; }
-        if (act.type === 'eat') { t = cam(s * lerp(0.2, 0.03, e), lerp(-0.34, -0.13, e), lerp(-0.36, -0.19, e)); q = E(0.6, -s * 0.8, s * 1.2); c = 0.75; sp = 18; }
-        if (act.type === 'cuff') { t = cam(s * lerp(0.2, 0.07, e), lerp(-0.26, -0.1, e), lerp(-0.3, -0.52, e)); q = E(0.1, -s * 0.2, s * 0.8); c = 0.7; sp = 22; }
+        if (act.type === 'hit') { t = cam(s * lerp(0.26, 0.04, e), lerp(-0.3, -0.07, e), lerp(-0.2, -Math.min(0.56, Math.max(0.24, this.reach - 0.09)), e)); q = E(0.1, s * 0.1, -s * 0.45); c = 1; sp = 40; }
+        if (act.type === 'grab') { t = cam(s * lerp(0.24, 0.05, e), lerp(-0.32, -0.16, e), lerp(-0.22, -Math.min(0.5, Math.max(0.24, this.reach - 0.1)), e)); q = E(-0.2, 0, -s * 0.5); c = 0.15 + 0.7 * act.t; sp = 22; }
+        if (act.type === 'eat') { t = cam(s * lerp(0.2, 0.03, e), lerp(-0.34, -0.13, e), lerp(-0.36, -0.19, e)); q = E(0.5, s * 1.0, -s * 1.35); c = 0.75; sp = 18; }
+        if (act.type === 'cuff') { t = cam(s * lerp(0.2, 0.07, e), lerp(-0.26, -0.1, e), lerp(-0.3, -0.52, e)); q = E(0.1, s * 0.35, -s * 0.8); c = 0.7; sp = 22; }
       }
-      if (p.pressing && s < 0) { t = cam(-0.09, -0.1 + Math.sin(p.s.time * 9) * 0.002, -Math.min(0.55, p.pressDist - 0.12)); q = E(1.15, 0, 0); c = 0.08; sp = 16; }
+      if (p.pressing && s === M) { t = cam(s * 0.09, -0.1 + Math.sin(p.s.time * 9) * 0.002, -Math.min(0.55, p.pressDist - 0.12)); q = E(1.15, 0, 0); c = 0.08; sp = 16; }
+      // a broken one is only held against the body, and swings from the wrist
+      if (arm.broken) { const j = Math.sin(p.s.time * 2.1 + ph * 2) * (0.07 + 0.16 * w); t = V(s * 0.21, -0.29 * k + 0.012 * sw, -0.34); q = Q(-1.35 + j, s * 0.75, -s * 1.5 + j * 1.6); c = 0.16 + j * 0.3; sp = 9; }
       arm.solve(sh, t, q, c, dt, sp);
     }
-    const f = this.torch; f.visible = this.torchOut > 0.05; const hp = this.R.hand; f.position.copy(hp.position).add(V(-0.012, 0.012, -0.05).applyQuaternion(pq)); f.quaternion.copy(E(0.05 + this.pull * 1.5, 0.05, 0)); this.wrench.visible = !!this.hasWrench && act?.type === 'hit';
+    const f = this.torch; f.visible = this.torchOut > 0.05; const hp = this.R.hand; f.position.copy(hp.position).add(V(0.002, -0.032, -0.062).applyQuaternion(hp.quaternion)); f.quaternion.copy(E(0.05 + this.pull * 1.5, 0.05, 0)); this.wrench.visible = !!this.hasWrench && act?.type === 'hit' && !p.armed;
   }
 }
