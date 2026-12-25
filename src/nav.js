@@ -1,5 +1,6 @@
 // Finding a way on foot: through doorways, round furniture, up the stairs. Never through a wall.
 import * as THREE from 'three';
+import { H } from './layout.js';
 const S = 0.5, notWall = (c) => !c.wall;
 export class Nav {
   constructor(w) { this.w = w; this.c = new Map(); }
@@ -13,11 +14,15 @@ export class Nav {
     const k = i * 4096 + j + Math.round(y * 2) * 16777216; let r = this.c.get(k); if (r !== undefined) return r; const w = this.w, x = i * S + 0.25, z = j * S + 0.25, g = w.groundAt(x, z, y, 0.56), p = { x, z }; r = null;
     if (g && y - g.y < 1.45 && !(g.y < 0.2 && w.L.pool && x > w.L.pool.x0 - 0.2 && x < w.L.pool.x1 + 0.2 && z > w.L.pool.z0 - 0.2 && z < w.L.pool.z1 + 0.2)) { this.push(p, g.y); if (Math.hypot(p.x - x, p.z - z) < 0.3) { const q = { x: p.x, z: p.z }; r = { x: q.x, y: g.y, z: q.z, i, j }; } } this.c.set(k, r); return r;
   }
-  path(a, b, max = 5200) {
+  path(a, b, max = 5200, bar) { const it = this.find(a, b, max, bar); let r; do r = it.next(); while (!r.done); return r.value; }
+  // Doorways that are padlocked or nailed up, as grid points.
+  bars() { const m = new Map(); for (const d of this.w.L.doors) { if (!d.door || d.door.gone || !(d.door.lock || d.door.boards)) continue; for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) { const i = Math.floor(d.px / S) + u, j = Math.floor(d.pz / S) + v, x = i * S + 0.25 - d.px, z = j * S + 0.25 - d.pz; if (Math.abs(d.axis === 'x' ? x : z) < 0.45 && Math.abs(d.axis === 'x' ? z : x) < 0.95) { const k = i * 4096 + j; if (!m.has(k)) m.set(k, []); m.get(k).push(d.level * H); } } } return m; }
+  // The search itself, one step at a time.
+  *find(a, b, max = 5200, bar) {
     const n0 = (p) => { for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const s = this.spot(Math.floor(p.x / S) + u, Math.floor(p.z / S) + v, p.y + 0.05); if (s) return s; } let b = null, bd = 9; for (let u = -4; u <= 4; u++) for (let v = -4; v <= 4; v++) { const s = this.spot(Math.floor(p.x / S) + u, Math.floor(p.z / S) + v, p.y + 0.05), d = s ? Math.hypot(s.x - p.x, s.z - p.z) : 9; if (d < bd) { b = s; bd = d; } } return b; }, s0 = n0(a); if (!s0) return null;
     const h = (s) => Math.hypot(s.x - b.x, s.z - b.z) + Math.abs(s.y - b.y) * 1.6, key = (s) => s.i * 4096 + s.j + Math.round(s.y * 2) * 16777216, G = new Map([[key(s0), 0]]), from = new Map(), heap = [[h(s0), s0]], done = new Set(); let best = s0, bh = h(s0), n = 0; const close = [];
     const push = (e) => { heap.push(e); let i = heap.length - 1; while (i) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } }, pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return t; };
-    while (heap.length && n++ < max) { const c = pop()[1], kc = key(c); if (done.has(kc)) continue; done.add(kc); const hc = h(c); if (hc < 2.4) close.push([hc, c]); if (hc < bh) { bh = hc; best = c; } if (hc < 0.75) break; const g = G.get(kc); for (const s of this.near(c)) { const k = key(s), d = g + Math.hypot(s.x - c.x, s.z - c.z) + Math.abs(s.y - c.y); if (d < (G.get(k) ?? 1e9)) { G.set(k, d); from.set(k, c); push([d + h(s), s]); } } }
+    while (heap.length && n++ < max) { const c = pop()[1], kc = key(c); if (done.has(kc)) continue; done.add(kc); const hc = h(c); if (hc < 2.4) close.push([hc, c]); if (hc < bh) { bh = hc; best = c; } if (hc < 0.75) break; const g = G.get(kc); yield; for (const s of this.near(c)) { if (bar?.get(s.i * 4096 + s.j)?.some((y) => Math.abs(s.y - y) < 1)) continue; const k = key(s), d = g + Math.hypot(s.x - c.x, s.z - c.z) + Math.abs(s.y - c.y); if (d < (G.get(k) ?? 1e9)) { G.set(k, d); from.set(k, c); push([d + h(s), s]); } } }
     let full = bh < 0.75; if (!full) for (const [q, s] of close.sort((u, v) => u[0] - v[0])) if (this.w.clear(new THREE.Vector3(s.x, s.y + 1.45, s.z), new THREE.Vector3(b.x, b.y + 1.3, b.z), (k) => k.mat === 'flesh')) { best = s; full = true; break; } // near is no good with a wall in between
     const out = [best]; let c = best; while ((c = from.get(key(c)))) out.push(c); out.reverse(); out.full = full; return out;
   }
@@ -26,8 +31,8 @@ export class Nav {
 export class Walker {
   constructor(w, r = 0.27) { this.w = w; this.r = r; this.p = null; this.i = 0; this.t = 0; this.stuck = 0; }
   // Steps `pos` toward `goal`. Returns distance actually covered; `onDoor(door, collider)` is asked about shut doors.
-  step(pos, goal, sp, dt, { onDoor, tall = 1.5, every = 0.5 } = {}) {
-    const w = this.w, nav = (w.nav ??= new Nav(w)); this.t -= dt; if (!this.p || this.t <= 0 || this.i >= this.p.length) { this.t = every + Math.random() * 0.25; let p = nav.path({ x: pos.x, y: pos.y, z: pos.z }, goal, this.far > 0 ? 20000 : 5200); if (p && !p.full && !(this.far > 0)) { p = nav.path({ x: pos.x, y: pos.y, z: pos.z }, goal, 20000); this.far = 8; } if (this.far > 0) { this.far -= this.t; this.t += 0.4; } this.p = p; this.i = p && Math.hypot(p[0].x - pos.x, p[0].z - pos.z) > 0.45 ? 0 : 1; if (!p) return 0; }
+  step(pos, goal, sp, dt, { onDoor, tall = 1.5, every = 0.5, bar } = {}) {
+    const w = this.w, nav = (w.nav ??= new Nav(w)); this.t -= dt; if (!this.p || this.t <= 0 || this.i >= this.p.length) { this.t = every + Math.random() * 0.25; let p = nav.path({ x: pos.x, y: pos.y, z: pos.z }, goal, this.far > 0 ? 20000 : 5200, bar); if (p && !p.full && !(this.far > 0)) { p = nav.path({ x: pos.x, y: pos.y, z: pos.z }, goal, 20000, bar); this.far = 8; } if (this.far > 0) { this.far -= this.t; this.t += 0.4; } this.p = p; this.i = p && Math.hypot(p[0].x - pos.x, p[0].z - pos.z) > 0.45 ? 0 : 1; if (!p) return 0; }
     // Wedged somewhere there is no footing: work back to the floor first.
     if (this.i === 0) { const q = this.p[0], l = Math.hypot(q.x - pos.x, q.z - pos.z); if (l < 0.12) this.i = 1; else { const m = Math.min(l, sp * dt * 0.6); pos.x += ((q.x - pos.x) / l) * m; pos.z += ((q.z - pos.z) / l) * m; pos.y += (q.y - pos.y) * Math.min(1, dt * 10); this.dx = (q.x - pos.x) / l; this.dz = (q.z - pos.z) / l; this.t = Math.max(this.t, 0.2); return m; } }
     // Boxed in by furniture: climb over it. Walls and shut doors still count.

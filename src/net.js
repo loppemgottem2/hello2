@@ -50,7 +50,7 @@ export class Net {
     if (m.t === 'do') { if (this.host) { m.id = m.id || id; if (m.keep) this.log.push(m); this.send(m, c); } this.quiet = true; try { DO[m.n]?.(g, m.a, m.id, this); } finally { this.quiet = false; } return; }
     if (m.t === 'c') { if (this.host) this.send({ ...m, id }, c); herded(this, g, m, id); return; }
     if (m.t === 'strike') { g.strike(m.f); return; }
-    if (m.t === 'e') { const e = g.ent; e.to = m; if (e.state !== m.s && !(e.state === 'dissolve' || e.state === 'gone')) { if (m.s === 'hidden') { this.spot(g, m.i); } else { if (e.state === 'hidden') { e.pos.set(...m.p); if (m.s === 'emerge') g.a.scream(e.pos); e.torso.scale.set(1, 1, 1); e.g.scale.setScalar(1); e.mat.uniforms.uFade.value = 0; } e.state = m.s; e.t = 0; } } if (m.c !== undefined) g.left = m.c; return; }
+    if (m.t === 'e') { const e = g.ent; e.to = m; if (e.state !== m.s && !(e.state === 'dissolve' || e.state === 'gone')) { if (m.s === 'hidden') { this.spot(g, m.i); } else { if (e.state === 'hidden') { e.pos.set(...m.p); if (m.s === 'emerge') g.a.scream(e.pos); e.unfold(); e.mat.uniforms.uFade.value = 0; } e.state = m.s; e.t = 0; } } if (m.c !== undefined) g.left = m.c; return; }
     if (m.t === 'w') { const w = g.worker; if (w && !w.dead) w.to = m.n; return; } if (m.t === 'wd') { if (g.worker && !g.worker.dead) g.worker.die(); return; }
     if (this.host) { if (m.t === 'wh') g.worker?.shot(m.n, g.worker.pos.y + m.y); if (m.t === 'out' && g.ent.state === 'hidden') { g.ent.prey = id; g.ent.emerge(this.proxy(id) || g.pl); } if (m.t === 'held' && ['hunt', 'held'].includes(g.ent.state)) { g.ent.state = m.o ? 'held' : 'hunt'; g.ent.next = 0.35; g.ent.heldBy = m.o ? id : 0; } }
   }

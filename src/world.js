@@ -1011,7 +1011,8 @@ if (rng.chance(0.3) && !d.secret && !d.drown) { door.open = true; door.stuck = 0
       add(W, 1.28, 0, 0.7); add(W, 0.17, 0, 1.82); add(0.09, 0.395, -W / 2 + 0.045, 1.5375); add(0.09, 0.395, W / 2 - 0.045, 1.5375); for (let k = 0; k < 4; k++) add(W - 0.18, 0.035, 0, 1.39 + k * 0.1, -0.002, 0.014); add(0.03, 0.15, W / 2 - 0.07, 1.02, 0.024, 0.028);
       const door = new THREE.Mesh(mergeGeometries(parts), skin); door.castShadow = door.receiveShadow = true; const cover = new THREE.Group(); cover.add(door); cover.position.copy(f.pt(x0, 0, 0.252)); cover.rotation.y = f.yaw; this.group.add(cover);
       const c = f.col(x0, 0, -0.26, x1, H1, 0.25, 'duct'), L = { door: cover, yaw: f.yaw, c, area: a, open: false, ang: 0, p: f.pt((x0 + x1) / 2, 1.05, 0.27), shelf: f.pt((x0 + x1) / 2, 1.39, 0.02), low: f.pt((x0 + x1) / 2, 0.08, 0.02), front: f.dir(0, 0, 1), roomy, in: f.pt((x0 + x1) / 2, 0, 0.02) }; c.locker = L; this.lockers.push(L);
-      if (i === hide) { L.spot = c.spot = this.addSpot({ type: 'locker', area: a, pos: f.pt((x0 + x1) / 2, 1.42, 0.0), face: f.dir(0, 0, 1), cover, r: 0.4, scale: 0.62, solid: true }); } else if (rng.chance(0.14)) { L.open = true; L.ang = 1; cover.rotation.y = f.yaw - 1.9; }
+      if (i !== hide && rng.chance(0.14)) { L.open = true; L.ang = 1; cover.rotation.y = f.yaw - 1.9; }
+      if (i === hide || (roomy && a.room.id !== this.L.spawn)) { L.spot = c.spot = this.addSpot({ type: 'locker', area: a, pos: f.pt((x0 + x1) / 2, 1.42, 0.0), face: f.dir(0, 0, 1), cover, r: 0.4, scale: 0.62, solid: true, locker: L }); }
     }
   }
   // A gap that was never meant for hiding: under a desk, on a boiler, among the shelves.
