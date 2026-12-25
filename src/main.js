@@ -16,6 +16,7 @@ import { Input } from './input.js';
 import { Guns, GUN } from './guns.js';
 import { MAKE, INV, SCRAPS } from './items.js';
 import { Worker } from './worker.js';
+import { Cull } from './cull.js';
 import { Perils, bigBug, swatBig } from './perils.js';
 import { Net, itemKey } from './net.js';
 import { clamp, damp, dist2, rnd, pickr, Rng } from './util.js';
@@ -63,7 +64,7 @@ class Game {
     this.pl.onWater = () => { const s = this.s; s.log('The water is freezing, and it goes down a long way.'); if (Math.random() < 0.5) s.catch('amoeba'); s.add('infection', 4, true); };
     this.pl.onBang = (k) => this.concuss(k, 'A fall'); this.pl.onLand = (h) => { const B = this.pl.floorCol?.barrel; if (B?.kind === 'boom' && h > 0.4) this.lightBarrel(B, 0.4); };
     // lights
-    const t = (this.torch = new THREE.SpotLight(0xfff0d2, 0, 30, 0.52, 0.55, 1.55)); t.shadow.camera.near = 0.12; t.shadow.camera.far = 24; t.shadow.bias = -0.0012; t.shadow.normalBias = 0.02; t.shadow.radius = 2; this.scene.add(t, t.target); this.applyGfx();
+    const t = (this.torch = new THREE.SpotLight(0xfff0d2, 0, 30, 0.52, 0.55, 1.55)); t.shadow.camera.near = 0.12; t.shadow.camera.far = 24; t.shadow.bias = -0.0012; t.shadow.normalBias = 0.02; t.shadow.radius = 2; this.scene.add(t, t.target); this.scene.userData.cull = new Cull(this.w, this.scene, t); this.applyGfx();
     this.fill = new THREE.PointLight(0xffe2b8, 0, 5, 1.6); this.scene.add(this.fill); { const q = this.L.atrium; U.uRing.value.set(q.cx, q.cz, q.R); } for (let i = 0; i < 4; i++) U.uRc.value[i].set(0, 0, 0);
     this.scene.environment = envMap(); this.scene.environmentIntensity = 0.1; this.water(); this.ent = new Entity(this.w, this.fx, audio); { const w = this.w, R = new Rng(seed * 13 + 5), near = (q) => Math.hypot(q.pos.x - this.start.x, q.pos.z - this.start.z) + Math.abs(q.area.y) < 7; /* a little way off, at the least */ w.hideout = w.pickHide(() => R.range(0, 1), (q) => near(q) || q.locker?.open) || w.hideout; } this.ent.hide(this.w.hideout); this.ent.net = net; this.net = net; { const R = new Rng(seed * 31 + 7), k = R.chance(Q.has('worker') ? 1 : 0.18) ? R.weighted({ pistol: 12, rifle: 5, bazooka: 2 }) : null; if (k) { const as = this.w.areas.filter((a) => a.room.id !== this.L.spawn && Math.hypot(a.room.cx - best.x, a.room.cz - best.z) > 9); for (let i = 0; i < 40 && !this.worker; i++) { const a = R.pick(as), q = a && this.w.freeSpot(a, 0.4, { mark: false, tries: 8, allowReserved: true }); if (q) this.worker = new Worker(this, k, { x: q.x, y: a.y, z: q.z }); } } } wallHoles(this.worker?.kind === 'bazooka'); this.s.onHurt = (d) => { hud.bar.hit(d); this.pl.kick = Math.min(1.5, this.pl.kick + d * 0.05); if (d > 6) audio.grunt(0.8); }; this.limbsInit(); this.s.onVomit = () => { this.pl.kick = 1.3; audio.burst({ f: 420, dur: 0.6, vol: 0.4, q: 0.7, sweep: 0.5 }); this.retch(); }; this.s.onCough = () => this.cough(true);
     audio.blocked = (p) => { const q = this.w.zoneAt(p.x, p.y, p.z); return q !== this.zone && !this.w.clear(V(p.x, p.y, p.z), this.pl.eyePos, (c) => c.mat === 'pipe' || c.mat === 'duct' || c.mat === 'tank'); }; this.zone = this.w.zoneAt(best.x, 0.5, best.z); for (const z of this.w.zones.values()) if (AIR[z.air][0] > 0.02) (this.foggy ||= []).push(z);

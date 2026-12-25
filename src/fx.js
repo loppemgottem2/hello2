@@ -125,9 +125,13 @@ export class Post {
     const u = o.userData; if (u.nf === frame) return u.nd; u.nf = frame; const e = this.eye, b = u.box; if (b) return (u.nd = b.distanceToPoint(e)); const m = o.matrixWorld.elements; return (u.nd = Math.hypot(m[12] - e.x, m[13] - e.y, m[14] - e.z));
   }
   render(scene, cam) {
-    if (!this.eye) { this.eye = new THREE.Vector3(); this.fr = 0; this.r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || this.near(a.object, this.fr) - this.near(b.object, this.fr) || a.material.id - b.material.id || a.id - b.id); }
+    if (!this.eye) { this.eye = new THREE.Vector3(); this.fr = 0; this.r.setOpaqueSort((a, b) => {
+      let d = a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder; if (d) return d; const A = a.object.userData.box ? 1 : 0, B = b.object.userData.box ? 1 : 0; if (A !== B) return B - A;
+      // The building goes first, nearest part before the next. All the small things after it, one material at a time: changing material is what costs a phone most.
+      if (A && (d = Math.floor(this.near(a.object, this.fr) / 5) - Math.floor(this.near(b.object, this.fr) / 5))) return d; return a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+    }); }
     cam.getWorldPosition(this.eye); this.fr++;
-    this.r.setRenderTarget(this.main); this.r.clear(); this.r.render(scene, cam);
+    this.r.setRenderTarget(this.main); this.r.clear(); const c = scene.userData.cull; c?.hide(cam); this.r.render(scene, cam); c?.back();
     const b = this.blur.uniforms, w = this.a.width, h = this.a.height;
     b.t.value = this.main.texture; b.d.value.set(1 / w, 0); b.k.value = 0.75; this.pass(this.blur, this.a);
     b.k.value = 0; b.t.value = this.a.texture; b.d.value.set(0, 1.4 / h); this.pass(this.blur, this.b);
