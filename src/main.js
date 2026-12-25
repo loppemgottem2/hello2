@@ -311,7 +311,7 @@ class Game {
     const on = l < 7.5 && lit && !this.inLocker && !(this.pl.tumble > 0) && d.dot(this.pl.fwd) > (l < 2 ? 0.86 : l < 4.6 ? 0.93 : 0.97) && -d.dot(sp.face) > (hole ? 0.72 : sp.shelf ? -2 : sp.pose === 'lie' ? -0.2 : 0.2) && this.w.clear(o, e.head.getWorldPosition(V()).addScaledVector(d, -0.2), (c) => (c.spot === sp && c !== sp.coverCol) || c.ceil);
     this.seeT = on ? (this.seeT || 0) + dt : Math.max(0, (this.seeT || 0) - dt * 0.6); e.gaze = this.seeT > 0.25; if (!on) return;
     if (this.seeT > 0.45 && !sp.seen) { sp.seen = true; this.fear = 1; audio.tone({ f: 1244, f2: 1180, dur: 2.2, vol: 0.09, type: 'sawtooth', lp: 2600, a: 0.02 }); audio.tone({ f: 1318, f2: 1250, dur: 2.2, vol: 0.08, type: 'sawtooth', lp: 2600 }); audio.tone({ f: 44, dur: 2, vol: 0.5 }); this.s.add('mental', 14, true, 'Finding it'); this.s.log("It's staring at you", 'bad'); }
-    if (this.seeT > 2.2) { this.seeT = 0; this.breakCover(sp); this.driveOut(sp); }
+    if (this.seeT > 3) { this.seeT = 0; this.breakCover(sp); this.driveOut(sp); }
   }
 
   update(dt) {
