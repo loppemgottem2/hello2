@@ -231,11 +231,13 @@ export function trip(h, g, remote) {
 const shod = (s, a) => { if (!s.guard || Math.random() > s.guard * 0.48) return false; a.metal({ f: 1900, vol: 0.12, dur: 0.1 }); s.say('shod', 'It scrapes on the metal under your shoe', 14, 'good'); return true; };
 const hud = (g) => g.hud.face;
 const L0 = (w) => (w.L.seed || 0) | 0;
+// Loose stones and pipes seldom catch sound legs. With bad bones they do more often, and with a broken leg as often as they ever did.
+export const tripChance = (s, stone) => { const a = stone ? 0.022 : 0.06, b = stone ? 0.08 : 0.2; return a + (b - a) * s.unsteady; };
 export function updateHazards(w, g, dt) {
   const { pl, s, fx, a } = g, P = pl.pos, crouch = pl.crouch, onG = pl.ground, moving = pl.walk > 0.4, t = s.time; g.slow = 1; g.foul = 0; pl.ice = 0; pl.soft = 0; pl.wetFeet = false; let geiger = 0;
   const once = (h, on) => { const f = on && !h.in; h.in = on; return f; };
   // things underfoot that roll or shift
-  const A0 = w.areas.find((q) => q.zone === g.zone && Math.abs(q.y - P.y) < 0.2); if (A0?.slips && onG && !pl.tumble) for (const q of A0.slips) { let dx = P.x - q.x, dz = P.z - q.z; if (Math.abs(dx) > 1.6 || Math.abs(dz) > 1.6) { q.in = false; continue; } if (q.x2 !== undefined) { const ux = q.x2 - q.x, uz = q.z2 - q.z, k = clamp((dx * ux + dz * uz) / (ux * ux + uz * uz)); dx -= ux * k; dz -= uz * k; } if (once(q, moving && Math.hypot(dx, dz) < q.r) && Math.random() < (q.p ?? (q.stone ? 0.022 : 0.06)) * (crouch ? 0.35 : 1)) q.bucket ? g.slip('a bucket', 'You trip over the bucket you knocked down') : g.slip(q.stone ? 'loose stones' : 'a loose pipe', q.stone ? 'Loose stones roll under your foot' : 'A pipe rolls out from under you'); }
+  const A0 = w.areas.find((q) => q.zone === g.zone && Math.abs(q.y - P.y) < 0.2); if (A0?.slips && onG && !pl.tumble) for (const q of A0.slips) { let dx = P.x - q.x, dz = P.z - q.z; if (Math.abs(dx) > 1.6 || Math.abs(dz) > 1.6) { q.in = false; continue; } if (q.x2 !== undefined) { const ux = q.x2 - q.x, uz = q.z2 - q.z, k = clamp((dx * ux + dz * uz) / (ux * ux + uz * uz)); dx -= ux * k; dz -= uz * k; } if (once(q, moving && Math.hypot(dx, dz) < q.r) && Math.random() < (q.p ?? tripChance(s, q.stone)) * (crouch ? 0.35 : 1)) q.bucket ? g.slip('a bucket', 'You trip over the bucket you knocked down') : g.slip(q.stone ? 'loose stones' : 'a loose pipe', q.stone ? 'Loose stones roll under your foot' : 'A pipe rolls out from under you'); }
   if (onG && moving && Math.random() < (dt / 60) * 0.01) g.slip('a fall', 'Your foot goes out from under you for no reason at all');
   strands(w, g, dt); g.slipMess(P, onG && moving, t); for (const q of g.spills) if ((q.kind === 'vomit' || q.kind === 'drops') && t - q.t > 5 && once(q, onG && moving && Math.abs(P.y - q.y) < 0.4 && dist2(P.x, P.z, q.x, q.z) < q.r) && Math.random() < q.slip) g.slip(...{ vomit: ['vomit', 'You slip in vomit'], drops: ['blood', 'You slip on your own blood'] }[q.kind]);
   // wading

@@ -136,5 +136,7 @@ export class Survival {
     for (const [k, a, t] of warn) if (v[k] > a) this.say('w' + t, t, k === 'breathe' ? 14 : 75, a > 50 ? 'bad' : '');
   }
   drain(d, cause) { if (this.dead) return; this.health -= d; this.cause = cause; if (this.health <= 0) { this.health = 0; this.dead = true; } }
+  // How unsure your feet are: nothing with sound bones, more as the meter climbs, all of it once a leg is broken.
+  get unsteady() { return this.v.bones > 45 ? 1 : (this.v.bones / 45) * 0.5; }
   get limp() { return this.v.bones > 45 ? clamp((this.v.bones - 30) / 60, 0.3, 1) * (this.painless > 0 ? 0.45 : 1) : 0; }
 }
