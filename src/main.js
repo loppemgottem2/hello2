@@ -391,12 +391,10 @@ Object.assign(input.on, { hit: () => mode === 'play' && g.hit(), light: () => { 
 document.addEventListener('visibilitychange', () => { if (document.hidden) audio.sleep(); else if (mode === 'loading' || mode === 'end') audio.wake(); });
 
 let last = performance.now(), slowF = 0, fast = 0;
-let patience = 900, raised = false;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (window.__manual) return; const dt = clamp(raw, 0.001, 0.05); if (!g || mode === 'loading') return; if (mode === 'play' || mode === 'watch' || (net.on && mode === 'pause')) { input.poll(dt); g.update(dt); } const idle = mode === 'pause' || mode === 'end'; if (!idle || !g.still) { post.render(g.scene, cam); g.still = idle; } /* nothing moves behind a menu: one picture is enough */ if (mode === 'play' || mode === 'watch') g.still = false;
   // hold the frame rate by trading resolution
-  if (mode === 'play' && !Q.has('lowres')) { if (raw > 0.024 && raw < 0.3) { slowF++; fast = 0; } else if (raw < 0.0175) { fast++; slowF = Math.max(0, slowF - 0.5); } if (slowF > 45 && scale > 0.5) { scale = Math.max(0.5, scale - 0.12); slowF = 0; if (raised) patience = Math.min(14400, patience * 2); raised = false; resize(); } if (fast > patience && scale < 1) { raised = true; // every change of size is a hitch, so a step up that failed is not tried again soon
-      scale = Math.min(1, scale + 0.1); fast = 0; resize(); } }
+  if (mode === 'play' && !Q.has('lowres')) { if (raw > 0.024 && raw < 0.3) { slowF++; fast = 0; } else if (raw < 0.0175) { fast++; slowF = Math.max(0, slowF - 0.5); } if (slowF > 45 && scale > 0.5) { scale = Math.max(0.5, scale - 0.12); slowF = 0; resize(); } if (fast > 900 && scale < 1) { scale = Math.min(1, scale + 0.1); fast = 0; resize(); } }
 }
 requestAnimationFrame(frame); setGfx(gfx); show('menu'); window.__dbg = { get g() { return g; }, input, post, cam, renderer, begin, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { input.poll(dt); g.update(dt); } }, draw() { post.render(g.scene, cam); }, end, pause, THREE, get hud() { return hud; }, t: { tearWeb, killCritter, grab, critters, updateHazards, ILL, mount, trip } };
 // The older game lives beside this one as its own page.
