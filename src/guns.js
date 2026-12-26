@@ -7,7 +7,7 @@ import { MAKE } from './items.js';
 import { nearify } from './player.js';
 import { killCritter, thrownAt } from './hazards.js';
 import { roomAt } from './layout.js';
-import { clamp, damp, dist2, rnd } from './util.js';
+import { clamp, damp, dist2, rnd, Rng } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V();
 const M = (g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; return o; };
@@ -25,17 +25,24 @@ export function gunMesh(k) {
   const t = new THREE.CylinderGeometry(0.052, 0.052, 0.95, 22, 1, true).rotateX(Math.PI / 2), g = G(M(t, mats.green2 || mats.green, 0, 0, -0.1), M(new THREE.CylinderGeometry(0.076, 0.052, 0.12, 22, 1, true).rotateX(Math.PI / 2), mats.green, 0, 0, 0.42), M(new THREE.TorusGeometry(0.053, 0.006, 8, 24), st, 0, 0, -0.575), M(boxUV(0.026, 0.1, 0.034), b, 0, -0.095, -0.13, 0.2), M(boxUV(0.026, 0.09, 0.034), b, 0, -0.09, -0.36), M(boxUV(0.012, 0.05, 0.09), st, -0.056, 0.05, -0.28)); g.shell = rocketMesh(); g.shell.position.z = -0.5; g.add(g.shell); return g;
 }
 // One round of what a gun takes, standing on its base: what the ammo counter by the battery shows. Plain colours, so it can be drawn anywhere.
-export function round(ammo) {
-  const m = (c, r = 0.35, k = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: k }), brass = m(0xd9a441, 0.3, 0.35), cop = m(0xb8693a, 0.35, 0.3), Y = (r, l, y, a, r2 = r) => M(new THREE.CylinderGeometry(r2, r, l, 24), a, 0, y, 0), tip = (r, l, y, a) => M(new THREE.LatheGeometry(Array.from({ length: 11 }, (_, i) => new THREE.Vector2(r * Math.sqrt(1 - (i / 10) ** 2) + 1e-4, (i / 10) * l)), 24), a, 0, y, 0);
+export function round(ammo, n = 24) {
+  const m = (c, r = 0.35, k = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: k }), brass = m(0xd9a441, 0.3, 0.35), cop = m(0xb8693a, 0.35, 0.3), Y = (r, l, y, a, r2 = r) => M(new THREE.CylinderGeometry(r2, r, l, n), a, 0, y, 0), tip = (r, l, y, a) => M(new THREE.LatheGeometry(Array.from({ length: 11 }, (_, i) => new THREE.Vector2(r * Math.sqrt(1 - (i / 10) ** 2) + 1e-4, (i / 10) * l)), n), a, 0, y, 0);
   if (ammo === 'ammo9') return G(Y(0.5, 0.12, 0.06, brass), Y(0.43, 0.07, 0.15, brass), Y(0.5, 1.15, 0.76, brass), tip(0.46, 0.85, 1.33, cop));
   if (ammo === 'ammo5') return G(Y(0.32, 0.1, 0.05, brass), Y(0.27, 0.06, 0.13, brass), Y(0.32, 1.7, 1, brass), Y(0.32, 0.25, 1.97, brass, 0.2), Y(0.2, 0.25, 2.2, brass), tip(0.185, 0.85, 2.32, cop));
   if (ammo === 'shell') { const red = m(0xb3261c, 0.55); return G(Y(0.56, 0.1, 0.05, brass), Y(0.5, 0.5, 0.35, brass), Y(0.48, 1.35, 1.27, red), Y(0.48, 0.09, 1.98, red, 0.36), Y(0.3, 0.02, 2.03, m(0x7d1812, 0.7))); }
   const gr = m(0x5d7044, 0.6), rd = m(0x9e2f22, 0.5); return G(Y(0.17, 1.3, 0.65, gr), Y(0.17, 0.35, 1.45, rd, 0.4), M(new THREE.ConeGeometry(0.4, 0.95, 24), rd, 0, 2.1, 0), ...[0, 1, 2, 3].map((i) => M(new THREE.BoxGeometry(0.4, 0.4, 0.04).translate(0.32, 0, 0), m(0x9a9c98, 0.4, 0.3), 0, 0.22, 0, 0, i * 1.57 + 0.5)));
 }
+// An open carton of them: the same rounds as in the picture, exactly as many as it gives you, in eight places.
+let coat; function carton(ammo, mat, k, h, n) {
+  const box = [], by = {}, step = 0.0165, w = 4 * step + 0.004, d = 2 * step + 0.004, t = 0.0018; if (typeof n !== 'number') n = new Rng((n?.s ^ 0x5bd1e995) >>> 0 || 5).int(4, 8); // read off the map's own dice without rolling them
+  for (const [a, b, c, x, y, z] of [[w, t, d, 0, t / 2, 0], [t, h, d, -w / 2, h / 2, 0], [t, h, d, w / 2, h / 2, 0], [w, h, t, 0, h / 2, -d / 2], [w, h, t, 0, h / 2, d / 2]]) box.push(boxUV(a, b, c).translate(x, y, z)); box.push(boxUV(w, d * 0.8, t).rotateX(-0.9).translate(0, h + d * 0.25, -d / 2 - d * 0.31)); // the lid, folded back
+  for (let i = 0; i < n; i++) { const o = round(ammo, 12); o.scale.setScalar(k); o.position.set(((i >> 1) - 1.5) * step, t, ((i & 1) - 0.5) * step); o.updateMatrixWorld(true); o.children.forEach((c) => (by[c.material.color.getHex()] ??= []).push(c.geometry.applyMatrix4(c.matrixWorld))); }
+  coat ??= Object.assign(mats.brass.clone(), { color: new THREE.Color(0xc4713f), metalness: 0.25, roughness: 0.38 }); const lab = M(boxUV(w * 0.62, h * 0.5, 0.0008), mats.bandage, 0, h * 0.5, d / 2 + t), g = G(M(mergeGeometries(box), mat), lab, ...Object.entries(by).map(([c, q]) => M(mergeGeometries(q), +c === 0xb8693a ? coat : mats.brass))); g.n = n; return g;
+}
 export const rocketMesh = () => G(M(cy(0.02, 0.26), mats.green, 0, 0, 0.12), M(new THREE.ConeGeometry(0.046, 0.12, 16).rotateX(-Math.PI / 2), mats.dRed, 0, 0, -0.13), M(new THREE.CylinderGeometry(0.046, 0.02, 0.07, 16).rotateX(-Math.PI / 2), mats.dRed, 0, 0, -0.035), ...[0, 1, 2, 3].map((i) => M(boxUV(0.003, 0.05, 0.05), mats.steel, Math.cos(i * 1.57) * 0.03, Math.sin(i * 1.57) * 0.03, 0.24, 0, 0, i * 1.57 + 1.57)));
 Object.assign(MAKE, {
   pistol: () => { const g = gunMesh('pistol'); g.rotation.z = Math.PI / 2; g.position.y = 0.015; return G(g); }, rifle: () => { const g = gunMesh('rifle'); g.rotation.z = Math.PI / 2; g.position.y = 0.022; return G(g); }, bazooka: () => { const g = gunMesh('bazooka'); g.position.y = 0.078; return G(g); },
-  ammo9: () => G(M(boxUV(0.07, 0.035, 0.045), mats.dRed, 0, 0.018, 0), ...[-0.02, 0, 0.02].map((x) => M(new THREE.CylinderGeometry(0.0045, 0.0045, 0.02, 8), mats.brass, x, 0.045, 0))), ammo5: () => G(M(boxUV(0.1, 0.05, 0.06), mats.green, 0, 0.025, 0), ...[-0.03, -0.01, 0.01, 0.03].map((x) => M(new THREE.CylinderGeometry(0.002, 0.0055, 0.05, 8), mats.brass, x, 0.072, 0))), rocket: () => { const r = rocketMesh(); r.position.y = 0.046; return G(r); },
+  ammo9: (n) => carton('ammo9', mats.dRed, 0.0155, 0.024, n), ammo5: (n) => carton('ammo5', mats.green, 0.0235, 0.045, n), rocket: () => { const r = rocketMesh(); r.position.y = 0.046; return G(r); },
 });
 
 // How much of a shot each material eats, before thickness.
