@@ -34,16 +34,16 @@ export function round(ammo, n = 24) {
   return G(Y(0.17, 1.3, 0.65, gr), Y(0.17, 0.35, 1.45, rd, 0.4), M(new THREE.ConeGeometry(0.4, 0.95, 24), rd, 0, 2.1, 0), ...[0, 1, 2, 3].map((i) => M(new THREE.BoxGeometry(0.4, 0.4, 0.04).translate(0.32, 0, 0), m(0x9a9c98, 0.4, 0.3), 0, 0.22, 0, 0, i * 1.57 + 0.5)));
 }
 // An open carton of them: the same rounds as in the picture, exactly as many as it gives you, in eight places.
-let coat; function carton(ammo, mat, k, h, n) {
-  const box = [], by = {}, step = 0.0165, w = 4 * step + 0.004, d = 2 * step + 0.004, t = 0.0018; if (typeof n !== 'number') n = new Rng((n?.s ^ 0x5bd1e995) >>> 0 || 5).int(4, 8); // read off the map's own dice without rolling them
+const coat = {}; function carton(ammo, mat, k, h, n, step = 0.0165) {
+  const box = [], by = {}, w = 4 * step + 0.004, d = 2 * step + 0.004, t = 0.0018; if (typeof n !== 'number') n = new Rng((n?.s ^ 0x5bd1e995) >>> 0 || 5).int(4, 8); // read off the map's own dice without rolling them
   for (const [a, b, c, x, y, z] of [[w, t, d, 0, t / 2, 0], [t, h, d, -w / 2, h / 2, 0], [t, h, d, w / 2, h / 2, 0], [w, h, t, 0, h / 2, -d / 2], [w, h, t, 0, h / 2, d / 2]]) box.push(boxUV(a, b, c).translate(x, y, z)); box.push(boxUV(w, d * 0.8, t).rotateX(-0.9).translate(0, h + d * 0.25, -d / 2 - d * 0.31)); // the lid, folded back
   for (let i = 0; i < n; i++) { const o = round(ammo, 12); o.scale.setScalar(k); o.position.set(((i >> 1) - 1.5) * step, t, ((i & 1) - 0.5) * step); o.updateMatrixWorld(true); o.children.forEach((c) => (by[c.material.color.getHex()] ??= []).push(c.geometry.applyMatrix4(c.matrixWorld))); }
-  coat ??= Object.assign(mats.brass.clone(), { color: new THREE.Color(0xc4713f), metalness: 0.25, roughness: 0.38 }); const lab = M(boxUV(w * 0.62, h * 0.5, 0.0008), mats.bandage, 0, h * 0.5, d / 2 + t), g = G(M(mergeGeometries(box), mat), lab, ...Object.entries(by).map(([c, q]) => M(mergeGeometries(q), +c === 0xb8693a ? coat : mats.brass))); g.n = n; return g;
+  const skin = (c) => (c === 0xd9a441 ? mats.brass : (coat[c] ??= Object.assign(mats.brass.clone(), { color: new THREE.Color(c === 0xb8693a ? 0xc4713f : c), metalness: c === 0xb8693a ? 0.25 : 0, roughness: c === 0xb8693a ? 0.38 : 0.55 }))), lab = M(boxUV(w * 0.62, h * 0.5, 0.0008), mats.bandage, 0, h * 0.5, d / 2 + t), g = G(M(mergeGeometries(box), mat), lab, ...Object.entries(by).map(([c, q]) => M(mergeGeometries(q), skin(+c)))); g.n = n; return g;
 }
 export const rocketMesh = () => G(M(cy(0.02, 0.26), mats.green, 0, 0, 0.12), M(new THREE.ConeGeometry(0.046, 0.12, 28).rotateX(-Math.PI / 2), mats.dRed, 0, 0, -0.13), M(new THREE.CylinderGeometry(0.046, 0.02, 0.07, 28).rotateX(-Math.PI / 2), mats.dRed, 0, 0, -0.035), ...[0, 1, 2, 3].map((i) => M(boxUV(0.003, 0.05, 0.05), mats.steel, Math.cos(i * 1.57) * 0.03, Math.sin(i * 1.57) * 0.03, 0.24, 0, 0, i * 1.57 + 1.57)));
 Object.assign(MAKE, {
   pistol: () => { const g = gunMesh('pistol'); g.rotation.z = Math.PI / 2; g.position.y = 0.015; return G(g); }, rifle: () => { const g = gunMesh('rifle'); g.rotation.z = Math.PI / 2; g.position.y = 0.022; return G(g); }, bazooka: () => { const g = gunMesh('bazooka'); g.position.y = 0.078; return G(g); },
-  ammo9: (n) => carton('ammo9', mats.dRed, 0.0155, 0.024, n), ammo5: (n) => carton('ammo5', mats.green, 0.0235, 0.045, n), rocket: () => { const r = rocketMesh(); r.position.y = 0.046; return G(r); },
+  ammo9: (n) => carton('ammo9', mats.dRed, 0.0155, 0.024, n), ammo5: (n) => carton('ammo5', mats.green, 0.0235, 0.045, n), shell: (n) => carton('shell', mats.dYellow, 0.019, 0.027, n, 0.0232), rocket: () => { const r = rocketMesh(); r.position.y = 0.046; return G(r); },
 });
 
 // How much of a shot each material eats, before thickness.
