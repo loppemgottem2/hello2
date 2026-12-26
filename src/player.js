@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mats, nearMat } from './textures.js';
 import { WATER_Y, H } from './layout.js';
 import { clamp, damp, lerp, rnd } from './util.js';
+import { GUN } from './guns.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const STAND = 1.64, CROUCH = 0.92, PRONE = 0.36;
@@ -250,7 +251,8 @@ class Body {
       if (swim) { const st = Math.sin((p.stroke || 0) * 2.4); t = cam(s * (0.2 + 0.2 * Math.max(0, st)), -0.16, -0.42 - 0.1 * -st); q = E(0.1, -s * 0.2 - s * 0.6 * Math.max(0, st), s * 0.45); c = 0.12; }
       if (p.onLad) { t = cam(s * 0.2, 0.02 + 0.16 * Math.sin(p.pos.y * 5 + o), -0.36); q = E(0.3, 0, 0); c = 0.9; }
       if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; const u = this.pull; t = cam(0.265 + bx - u * 0.1, y - 0.015 + by - u * 0.22, -0.285 + u * 0.78); q = E(0.2 + u * 1.3, 0.62, -2.2); c = 0.72; sp = 26; }
-      if (s === M && p.armed) { const b = p.armed === 'bazooka', r = p.armed === 'rifle'; t = b ? cam(-0.17, -0.2, -0.3) : r ? cam(-0.06, -0.19, -0.52) : cam(-0.065, -0.19, -0.42); q = E(0.35, s * 0.1, -s * 2.2); c = 0.62; sp = 26; }
+      // a gun: one hand at the trigger, the torch in the other; with the torch put away that one holds the gun too
+      if (p.armed && !p.carrying && (s === M || (this.torchOut < 0.3 && !arm.broken && !p.pressing && !swim && !p.onLad))) { if (s !== M) sh.add(cam(-s * 0.06, 0, -0.15)); const D = GUN[p.armed], u = this.pull, [x, y, z] = s === M ? D.grip : D.fore, a = u * 1.1; t = cam(D.pos[0] - M * x, D.pos[1] - u * 0.1 + y * Math.cos(a) - z * Math.sin(a), D.pos[2] + u * 0.35 + y * Math.sin(a) + z * Math.cos(a)); q = s !== M ? E(0.12 + a, s * 0.55, -s * 2.75) : D.len > 0.5 && p.armed !== 'bazooka' ? E(0.45 + a, -s * 0.05, -s * 1.75) : E(0.35 + a, s * 0.1, -s * 2.2); c = 0.62; sp = 26; }
       if (s === M && p.carrying) { t = cam(s * 0.15, -0.235 + Math.sin(p.s.time * 1.7) * 0.004, -0.42); q = E(0.3, s * 0.35, -s * 2.8); c = 0.5; sp = 14; }
       if (act && (act.hand === s || (!act.hand && s === M) || act.type === 'cuff')) {
         const e = Math.sin(Math.min(1, act.t) * Math.PI);

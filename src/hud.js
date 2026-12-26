@@ -5,6 +5,7 @@ import { drawPaper } from './textures.js';
 import { clamp, lerp, damp, rnd, Rng } from './util.js';
 import { INV } from './items.js';
 import { Face } from './face.js';
+import { GUN, round } from './guns.js';
 import { BodyMap } from './bodymap.js';
 
 const $ = (id) => document.getElementById(id);
@@ -60,6 +61,18 @@ class Heart {
   }
 }
 
+// A picture of one round for every kind of gun, taken once with the game's own renderer.
+function roundPics(r) {
+  const w = 44, h = 66, rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), px = new Uint8Array(w * h * 4), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1.5, -1.5, 0.1, 20), out = {}, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(), ac = r.autoClear; cam.position.z = 8;
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x665548, 1.7)); for (const [x, y, z, k] of [[-3, 3, 5, 2.6], [4, 1, 2, 1.1]]) { const l = new THREE.DirectionalLight(0xffffff, k); l.position.set(x, y, z); sc.add(l); }
+  r.setClearColor(0, 0); r.autoClear = true;
+  for (const D of Object.values(GUN)) {
+    const m = round(D.ammo), b = new THREE.Box3().setFromObject(m), H = b.max.y - b.min.y, g = new THREE.Group(); m.position.y = -H / 2; g.add(m); g.rotation.z = -0.32; g.rotation.x = 0.22; g.scale.setScalar(Math.min(2.55 / H, 1.02 / (b.max.x - b.min.x))); sc.add(g); r.setRenderTarget(rt); r.clear(); r.render(sc, cam); r.readRenderTargetPixels(rt, 0, 0, w, h, px); sc.remove(g);
+    const c = (out[D.ammo] = document.createElement('canvas')); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h); for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) { const s = ((h - 1 - i) * w + j) * 4, t = (i * w + j) * 4, a = px[s + 3] / 255; for (let k = 0; k < 3; k++) im.data[t + k] = a ? 255 * Math.min(1, px[s + k] / 255 / a) ** 0.4545 : 0; im.data[t + 3] = px[s + 3]; } x.putImageData(im, 0, 0); m.traverse((q) => { q.geometry?.dispose(); q.material?.dispose(); });
+  }
+  r.setRenderTarget(null); r.setClearColor(cc, ca); r.autoClear = ac; rt.dispose(); return out;
+}
+
 // Writing the same text again still makes the browser lay the page out again, so only write what changed.
 const put = (id, k, v) => { const e = $(id); if (e[k] !== v) e[k] = v; };
 // One bubble, painted once and stamped.
@@ -110,6 +123,7 @@ export class Hud {
   constructor(onUse, renderer) {
     this.bar = new BloodBar(renderer); this.onUse = onUse; const r = $('stats'), more = $('more'); this.sel = null; this.el = {}; r.innerHTML = more.innerHTML = ''; // the 14 rows of 1.0.0 keep their exact places, the later ones stand beside them
     for (const k of KEYS) { const s = STATS[k], b = document.createElement('button'); b.className = 'stat'; b.setAttribute('aria-label', s.name); b.innerHTML = `<b></b><span class="tube"><i style="background:${s.color}"></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${s.icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); this.select(this.sel === k ? null : k); b.blur(); }; (KEYS.indexOf(k) < 14 ? r : more).append(b); this.el[k] = { b, f: b.querySelector('i'), g: b.querySelector('b'), sh: -1, gt: 0 }; }
+    this.rounds = roundPics(renderer);
     this.face = new Face($('web')); this.map = new BodyMap($('bodymap')); $('big').hidden = true;
   }
   select(k) { this.sel = k; for (const q of KEYS) this.el[q].b.classList.toggle('sel', q === k); const p = $('info'); p.hidden = !k; if (k) { const s = STATS[k]; p.innerHTML = `<b></b><p>${s.what}</p><dl><dt id="whyt">Why it went up</dt><dd id="why"></dd><dt>Goes up from</dt><dd>${s.up}</dd><dt>Comes down with</dt><dd>${s.down}</dd></dl>`; this.title = p.querySelector('b'); this.whyT = 0; } }
@@ -134,6 +148,7 @@ export class Hud {
     const t = Math.max(0, g.left); put('time', 'textContent', fmt(Math.ceil(t))); $('time').classList.toggle('late', t < 120);
     put('goal', 'textContent', `${g.done ? 1 : 0}/1`);
     const bt = g.battery; $('torch').hidden = !g.pl.torchHeld; { const v = Math.round(bt * 2) / 2 + '%'; if (v !== this.chW) $('charge').style.width = this.chW = v; } $('charge').classList.toggle('low', bt < 20);
+    { const k = g.guns.cur, D = GUN[k]; $('ammo').hidden = !D; if (D) { const n = g.guns.mag[k]; put('rounds', 'textContent', `${n}/${D.mag}`); $('ammo').classList.toggle('none', !n); if (this.rk !== k) { this.rk = k; const c = $('round').getContext('2d'); c.clearRect(0, 0, 44, 66); c.drawImage(this.rounds[D.ammo], 0, 0); } } } // only with a gun in your hands
   }
   prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { put('ptext', 'textContent', t); put('pkey', 'textContent', k); const v = (prog || 0) * 100 + '%'; if (v !== this.prW) $('pring').style.width = this.prW = v; } $('dot').classList.toggle('on', !!t); }
   inv(o) { const r = $('inv'); r.innerHTML = ''; let i = 1; this.slots = []; for (const k in INV) if (o[k]) { const b = document.createElement('button'); b.innerHTML = `<kbd>${i}</kbd><span>${INV[k].name}</span><em>${o[k] > 1 ? '×' + o[k] : ''}</em>`; b.title = INV[k].verb; b.onclick = (e) => { e.stopPropagation(); this.onUse(k); b.blur(); }; r.append(b); this.slots.push(k); i++; } }
