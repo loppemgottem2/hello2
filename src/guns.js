@@ -30,7 +30,8 @@ export function round(ammo, n = 24) {
   if (ammo === 'ammo9') return G(Y(0.5, 0.12, 0.06, brass), Y(0.43, 0.07, 0.15, brass), Y(0.5, 1.15, 0.76, brass), tip(0.46, 0.85, 1.33, cop));
   if (ammo === 'ammo5') return G(Y(0.32, 0.1, 0.05, brass), Y(0.27, 0.06, 0.13, brass), Y(0.32, 1.7, 1, brass), Y(0.32, 0.25, 1.97, brass, 0.2), Y(0.2, 0.25, 2.2, brass), tip(0.185, 0.85, 2.32, cop));
   if (ammo === 'shell') { const red = m(0xb3261c, 0.55); return G(Y(0.56, 0.1, 0.05, brass), Y(0.5, 0.5, 0.35, brass), Y(0.48, 1.35, 1.27, red), Y(0.48, 0.09, 1.98, red, 0.36), Y(0.3, 0.02, 2.03, m(0x7d1812, 0.7))); }
-  const gr = m(0x5d7044, 0.6), rd = m(0x9e2f22, 0.5); return G(Y(0.17, 1.3, 0.65, gr), Y(0.17, 0.35, 1.45, rd, 0.4), M(new THREE.ConeGeometry(0.4, 0.95, 24), rd, 0, 2.1, 0), ...[0, 1, 2, 3].map((i) => M(new THREE.BoxGeometry(0.4, 0.4, 0.04).translate(0.32, 0, 0), m(0x9a9c98, 0.4, 0.3), 0, 0.22, 0, 0, i * 1.57 + 0.5)));
+  const gr = m(0x5d7044, 0.6), rd = Object.assign(m(0xffffff, 0.7), { map: mats.dRed?.map || null }); rd.color.setRGB(2.3, 1.1, 0.85); // the same rusty paint as the real one
+  return G(Y(0.17, 1.3, 0.65, gr), Y(0.17, 0.35, 1.45, rd, 0.4), M(new THREE.ConeGeometry(0.4, 0.95, 24), rd, 0, 2.1, 0), ...[0, 1, 2, 3].map((i) => M(new THREE.BoxGeometry(0.4, 0.4, 0.04).translate(0.32, 0, 0), m(0x9a9c98, 0.4, 0.3), 0, 0.22, 0, 0, i * 1.57 + 0.5)));
 }
 // An open carton of them: the same rounds as in the picture, exactly as many as it gives you, in eight places.
 let coat; function carton(ammo, mat, k, h, n) {
@@ -39,7 +40,7 @@ let coat; function carton(ammo, mat, k, h, n) {
   for (let i = 0; i < n; i++) { const o = round(ammo, 12); o.scale.setScalar(k); o.position.set(((i >> 1) - 1.5) * step, t, ((i & 1) - 0.5) * step); o.updateMatrixWorld(true); o.children.forEach((c) => (by[c.material.color.getHex()] ??= []).push(c.geometry.applyMatrix4(c.matrixWorld))); }
   coat ??= Object.assign(mats.brass.clone(), { color: new THREE.Color(0xc4713f), metalness: 0.25, roughness: 0.38 }); const lab = M(boxUV(w * 0.62, h * 0.5, 0.0008), mats.bandage, 0, h * 0.5, d / 2 + t), g = G(M(mergeGeometries(box), mat), lab, ...Object.entries(by).map(([c, q]) => M(mergeGeometries(q), +c === 0xb8693a ? coat : mats.brass))); g.n = n; return g;
 }
-let nose; export const rocketMesh = () => { nose ??= Object.assign(mats.brass.clone(), { color: new THREE.Color(0x9e2f22), metalness: 0, roughness: 0.5 }); return G(M(cy(0.02, 0.26), mats.green, 0, 0, 0.12), M(new THREE.ConeGeometry(0.046, 0.12, 28).rotateX(-Math.PI / 2), nose, 0, 0, -0.13), M(new THREE.CylinderGeometry(0.046, 0.02, 0.07, 28).rotateX(-Math.PI / 2), nose, 0, 0, -0.035), ...[0, 1, 2, 3].map((i) => M(boxUV(0.003, 0.05, 0.05), mats.steel, Math.cos(i * 1.57) * 0.03, Math.sin(i * 1.57) * 0.03, 0.24, 0, 0, i * 1.57 + 1.57))); };
+export const rocketMesh = () => G(M(cy(0.02, 0.26), mats.green, 0, 0, 0.12), M(new THREE.ConeGeometry(0.046, 0.12, 28).rotateX(-Math.PI / 2), mats.dRed, 0, 0, -0.13), M(new THREE.CylinderGeometry(0.046, 0.02, 0.07, 28).rotateX(-Math.PI / 2), mats.dRed, 0, 0, -0.035), ...[0, 1, 2, 3].map((i) => M(boxUV(0.003, 0.05, 0.05), mats.steel, Math.cos(i * 1.57) * 0.03, Math.sin(i * 1.57) * 0.03, 0.24, 0, 0, i * 1.57 + 1.57)));
 Object.assign(MAKE, {
   pistol: () => { const g = gunMesh('pistol'); g.rotation.z = Math.PI / 2; g.position.y = 0.015; return G(g); }, rifle: () => { const g = gunMesh('rifle'); g.rotation.z = Math.PI / 2; g.position.y = 0.022; return G(g); }, bazooka: () => { const g = gunMesh('bazooka'); g.position.y = 0.078; return G(g); },
   ammo9: (n) => carton('ammo9', mats.dRed, 0.0155, 0.024, n), ammo5: (n) => carton('ammo5', mats.green, 0.0235, 0.045, n), rocket: () => { const r = rocketMesh(); r.position.y = 0.046; return G(r); },
