@@ -41,7 +41,7 @@ export const Needs = {
   // 0.35 the lids start to drop, 1.45 shut, 3.9 they open again, 4.8 to 5.9 you get up.
   nodding(dt) {
     const N = this.nod, s = this.s, pl = this.pl, e = document.getElementById('sleep'), S = (a, b) => { const k = clamp((N.t - a) / (b - a)); return k * k * (3 - 2 * k); }; N.t += dt;
-    if (N.t > 0.5 && N.t < 3.9 && (s.dead || s.lastHurt < 0.05 || ['hunt', 'held'].includes(this.ent.state))) { N.t = N.t < 1.1 ? 4.5 : 3.9; if (!N.slept) N.slept = N.woke = true; } // pain wakes you, and so does being found
+    if (N.t > 0.5 && N.t < 3.9 && (s.dead || s.lastHurt < 0.05 || this.ent.state === 'hunt')) { N.t = N.t < 1.1 ? 4.5 : 3.9; if (!N.slept) N.slept = N.woke = true; } // pain wakes you, and so does being found
     if (N.fall && N.t < 5.9) { pl.out = Math.min(1, (N.t / 0.55) ** 2) * (1 - S(4.8, 5.9)); pl.tumble = pl.tumbleMax = 1; if (!N.thud && N.t > 0.62) { N.thud = true; pl.kick = 1.4; this.a.burst({ f: N.B ? 260 : 150, dur: 0.22, vol: N.B ? 0.35 : 0.7, brown: true }); this.a.grunt(0.4); } } else if (N.fall && pl.out !== null) { pl.out = null; pl.tumble = 0; } pl.held = N.t < 5.9 ? 0.2 : 0;
     if (N.B && Math.hypot(N.B.x - N.from.x, N.B.z - N.from.z) < 2) { const k = S(0, 0.6); if (k < 1) { pl.pos.x = N.from.x + (N.B.x - N.from.x) * k; pl.pos.z = N.from.z + (N.B.z - N.from.z) * k; pl.pos.y = Math.max(pl.pos.y, N.from.y + (N.B.y - N.from.y) * k); } } // onto the mattress
     if (N.t >= 1.5 && !N.slept) { N.slept = true; this.slept(N); } if (N.t >= 3.9 && !N.woke) { N.woke = true; this.woke(N); }

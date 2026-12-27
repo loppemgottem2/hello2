@@ -52,7 +52,7 @@ export class Net {
     if (m.t === 'strike') { g.strike(m.f); return; }
     if (m.t === 'e') { const e = g.ent; e.to = m; if (e.state !== m.s && !(e.state === 'dissolve' || e.state === 'gone')) { if (m.s === 'hidden') { this.spot(g, m.i); } else { if (e.state === 'hidden') { e.pos.set(...m.p); if (m.s === 'emerge') g.a.scream(e.pos); e.unfold(); e.mat.uniforms.uFade.value = 0; } e.state = m.s; e.t = 0; } } if (m.c !== undefined) g.left = m.c; return; }
     if (m.t === 'w') { const w = g.worker; if (w && !w.dead) w.to = m.n; return; } if (m.t === 'wd') { if (g.worker && !g.worker.dead) g.worker.die(); return; }
-    if (this.host) { if (m.t === 'wh') g.worker?.shot(m.n, g.worker.pos.y + m.y); if (m.t === 'out' && g.ent.state === 'hidden') { g.ent.prey = id; g.ent.emerge(this.proxy(id) || g.pl); } if (m.t === 'held' && ['hunt', 'held'].includes(g.ent.state)) { g.ent.state = m.o ? 'held' : 'hunt'; g.ent.next = 0.35; g.ent.heldBy = m.o ? id : 0; } }
+    if (this.host) { if (m.t === 'wh') g.worker?.shot(m.n, g.worker.pos.y + m.y); if (m.t === 'out' && g.ent.state === 'hidden') { g.ent.prey = id; g.ent.emerge(this.proxy(id) || g.pl); } }
   }
   spot(g, i) { const s = g.w.spots[i]; if (!s) return; g.w.hideout = s; if (g.ent.spot !== s || g.ent.state !== 'hidden') { g.ent.hide(s); g.ent.eyes.forEach((e) => (e.visible = true)); } }
   apply(g, m, late) {
@@ -72,7 +72,6 @@ export class Net {
   hitWorker(n, y) { const w = this.game()?.worker; if (w) this.send({ t: 'wh', id: this.id, n, y: y - w.pos.y }); }
   workerDead() { if (this.on && this.host) this.send({ t: 'wd' }); }
   emerge() { this.send({ t: 'out', id: this.id }); }
-  held(o) { if (this.on && !this.host && this.hv !== o) { this.hv = o; this.send({ t: 'held', id: this.id, o }); } }
   update(dt, g) {
     if (!this.on) return; this.t -= dt; const send = this.t <= 0; if (send) this.t = 1 / 14; const pl = g.pl;
     this.ct = (this.ct || 0) - dt; if (this.ct <= 0) { this.ct = 0.13; herd(this, g); }

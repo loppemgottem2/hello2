@@ -15,7 +15,7 @@ The game is one file, `index.html`, with everything inside, so it also works fro
 | --- | --- |
 | W A S D, mouse | Walk, look |
 | Shift, Space, C | Run; jump, swim up or climb out; crouch or dive |
-| E | Pick up, eat, drink, open. Hold it to handcuff the thing |
+| E | Pick up, eat, drink, open. Hold it for 4 seconds to handcuff the thing, which keeps attacking you while you do |
 | Left click | Hit |
 | Hold right click or R | Press with your hand to test whether something holds |
 | F, Q | Flashlight on or off, put it away |
