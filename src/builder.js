@@ -59,11 +59,25 @@ export class Builder {
     this.geom(mat, new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), V(1, 1, 1)), Math.max(w, h, d) / (UVS[mat] || 1));
   }
   // Tube between two points. `hole` = {t, ang, size} removes a ragged patch.
-  tube(mat, p0, p1, r, { seg = 14, caps = false, inside = false, hole = null, fine = 0.07, r1 = r } = {}) {
+  // A strip of an upright pipe's own wall, from its rim up, torn to a point and bent outwards by `bend` radians. Metal outside, rust inside.
+  petal(c, r, a0, a1, len, bend, skew, rng) {
+    const R = 7, C = 4, mid = (a0 + a1) / 2, half = (a1 - a0) / 2, P = [], rag = Array.from({ length: R + 1 }, (_, j) => [j && j < R ? rng.range(-0.13, 0.13) : 0, j && j < R ? rng.range(-0.13, 0.13) : 0]); let out = 0.0006, up = -0.004;
+    for (let j = 0; j <= R; j++) {
+      const t = j / R, w = 1 - t ** 1.15, th = bend * Math.sqrt(t), row = []; if (j) { const h = bend * Math.sqrt((j - 0.5) / R); out += (Math.sin(h) * len) / R; up += (Math.cos(h) * len) / R; }
+      for (let i = 0; i <= C; i++) { const e = (i / C) * 2 - 1, k = e * (w + (e < 0 ? rag[j][0] : rag[j][1]) * w), q = r + out, a = mid + (k * half * r) / q + (skew * t * out) / q; row.push([a, q, up, V(Math.cos(a) * Math.cos(th), Math.sin(th) * -1, Math.sin(a) * Math.cos(th))]); }
+      P.push(row);
+    }
+    for (const [mat, k] of [['pipe', 1], ['rust', -1]]) {
+      const b = this.bucket(mat), base = b.pos.length / 3, s = UVS[mat] || 1, w = C + 1;
+      P.forEach((row, j) => row.forEach(([a, q, u, n]) => { const f = k < 0 ? 0.0015 : 0; b.pos.push(c.x + Math.cos(a) * q - n.x * f, c.y + u - n.y * f, c.z + Math.sin(a) * q - n.z * f); b.nor.push(n.x * k, n.y * k, n.z * k); b.uv.push((a * r) / s, (c.y + (j / R) * len) / s); }));
+      for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { const p = base + j * w + i; if (k > 0) b.idx.push(p, p + w, p + 1, p + 1, p + w, p + w + 1); else b.idx.push(p, p + 1, p + w, p + 1, p + w + 1, p + w); }
+    }
+  }
+  tube(mat, p0, p1, r, { seg = 14, caps = false, inside = false, hole = null, fine = 0.07, r1 = r, well = false } = {}) {
     const b = this.bucket(mat), base = b.pos.length / 3, d = V().subVectors(p1, p0), len = d.length();
     d.normalize();
     const { u, v } = basis(d);
-    const rows = hole ? Math.max(8, Math.round(len / fine)) : Math.max(1, Math.round(len / 1.3)), s = UVS[mat] || 1;
+    const rows = hole ? Math.max(8, Math.round(len / fine)) : well ? 6 : Math.max(1, Math.round(len / 1.3)), s = UVS[mat] || 1;
     if (hole) seg = fine < 0.05 ? 64 : 40;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= seg; i++) {
       const t = j / rows, a = (i / seg) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), rr = r + (r1 - r) * t;
@@ -72,7 +86,7 @@ export class Builder {
       if (hole) { const e = holeDist(hole, t * len, a, r); if (e < 1.25) k = 1 + 0.12 * Math.max(0, 1.25 - Math.abs(e - 0.95) * 3) * Math.sin(a * 23 + t * 90); }
       b.pos.push(p0.x + d.x * len * t + n.x * rr * k, p0.y + d.y * len * t + n.y * rr * k, p0.z + d.z * len * t + n.z * rr * k);
       if (b.cut) { const k0 = b.pos.length / 3 - 1; if (hole) b.cut[k0] = holeDist(hole, t * len, a, r) - 1; }
-      if (inside) n.negate();
+      if (inside) n.negate(); if (well) { const k = t ** 5; n.multiplyScalar(k).addScaledVector(d, -(1 - k)).normalize(); (b.dim ??= [])[b.pos.length / 3 - 1] = k; } // light from above reaches only the top of a deep hole
       b.nor.push(n.x, n.y, n.z); b.uv.push((a * r) / s * 1.0, (t * len) / s);
     }
     const w = seg + 1;
@@ -140,7 +154,7 @@ export class Builder {
       g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-      g.setAttribute('bake', new THREE.Float32BufferAttribute(bakeFn(b), 4));
+      const lit = bakeFn(b); if (b.dim) b.dim.forEach((k, i) => { for (let c = 0; c < 4; c++) lit[i * 4 + c] *= k; }); g.setAttribute('bake', new THREE.Float32BufferAttribute(lit, 4));
       if (b.cut) { const c = new Float32Array(b.pos.length / 3); for (let i = 0; i < c.length; i++) c[i] = b.cut[i] ?? 9; g.setAttribute('cut', new THREE.BufferAttribute(c, 1)); }
       g.setIndex(b.idx);
       const mat = b.mat.startsWith('words') ? mats.words[+b.mat.slice(5)] : mats[b.mat];
