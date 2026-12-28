@@ -100,7 +100,7 @@ export class Survival {
     const v = this.v, r = (k, d, w) => this.raw(k, d * dt, w);
     r('hunger', 0.052, 'Time'); if (c.running || c.swimming) r('hunger', 0.045, 'Exertion');
     r('thirst', 0.075, 'Time'); if (c.running) r('thirst', 0.075, 'Exertion');
-    r('energy', c.running ? 5.5 : c.swimming ? 2.6 : c.still ? -5 : -1.6, 'Exertion');
+    r('energy', c.running ? 5.5 * (1 + (c.load || 0) * 1.6) : c.swimming ? 2.6 * (1 + (c.load || 0) * 1.6) : c.still ? -5 : -1.6, 'Exertion');
     if (c.air > 0 && !c.under) { r('breathe', c.air * this.filter, c.airWhy); } else if (!c.under) r('breathe', c.running ? 0.8 : -9, 'Exertion');
     if (c.under) r('breathe', 4.2, 'Under water');
     r('radiation', -0.05); r('poison', -0.11); r('chemical', c.swimming ? -3 : -0.12); r('bones', -0.025); r('vision', -1.3);

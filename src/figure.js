@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mats } from './textures.js';
 import { gunMesh } from './guns.js';
 import { damp } from './util.js';
+import { onBack } from './bag.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const mix = (a, b, k) => a + (b - a) * k, M = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 const form = (fn, seg, m) => { const s = new THREE.SphereGeometry(1, seg, seg >> 1), p = s.attributes.position, v = V(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); fn(v); p.setXYZ(i, v.x, v.y, v.z); } s.computeVertexNormals(); return M(s, m); };
@@ -20,6 +21,7 @@ export class Figure {
     g.add(this.torso, this.neck, h); this.limbs = []; for (const s of [-1, 1]) { const ua = limb(0.047, 0.038, 0.28, shirt), fa = limb(0.038, 0.027, 0.26, shirt), ul = limb(0.078, 0.055, 0.45, pants), ll = limb(0.054, 0.04, 0.45, pants); const ha = new THREE.Group(); ha.add(form((v) => v.set(v.x * 0.022, v.y * 0.045 + 0.03, v.z * 0.038), 12, mats.glove)); for (let i = 0; i < 4; i++) { const f = limb(0.0085, 0.007, 0.045, mats.glove); f.position.set(0, 0.062, -0.026 + i * 0.017); f.rotation.z = s * 0.9; ha.add(f); } { const t = limb(0.0092, 0.0078, 0.036, mats.glove); t.position.set(0, 0.018, 0.034); t.rotation.set(0.75, 0, s * 0.35); ha.add(t); } const fo = form((v) => v.set(v.x * 0.047, v.y * 0.042, v.z * 0.13 - 0.05), 16, mats.shoe); g.add(ua, fa, ul, ll, ha, fo); this.limbs.push({ s, ua, fa, ul, ll, ha, fo }); }
     this.gun = new THREE.Group(); g.add(this.gun); this.arm(gun); g.traverse((o) => { o.frustumCulled = false; });
   }
+  bag(on) { if (on || this.sack) (this.sack ??= onBack(this.torso)).visible = !!on; }
   arm(k) { if (this.kind === k) return; this.kind = k; this.gun.clear(); if (k) this.gun.add(gunMesh(k)); }
   // Bend a two-piece limb from a to b, elbow or knee pushed toward `pole`.
   reach(u, l, a, b, L1, L2, pole) { const d = V().subVectors(b, a); let n = d.length(); const mx = (L1 + L2) * 0.999; if (n > mx) { d.multiplyScalar(mx / n); n = mx; b.copy(a).add(d); } d.divideScalar(n || 1); const x = (L1 * L1 - L2 * L2 + n * n) / (2 * n || 1), h = Math.sqrt(Math.max(0, L1 * L1 - x * x)), p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize(), m = a.clone().addScaledVector(d, x).addScaledVector(p, h); this.put(u, a, m); this.put(l, m, b); return m; }

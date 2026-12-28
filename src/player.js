@@ -30,7 +30,7 @@ export class Player {
     if (p.y < -0.6) { const q = w.L.pool; p.x = clamp(p.x, q.x0 + 0.24, q.x1 - 0.24); p.z = clamp(p.z, q.z0 + 0.24, q.z1 - 0.24); } // the shaft has no way out but up
     const swim = this.inPool && p.y + 1.15 < WATER_Y; this.swim = swim; this.under = this.inPool && this.eyePos.y < WATER_Y - 0.02;
     this.running = wantRun && !swim && this.ground; this.moving = ml > 0.1 && !down && !stuck;
-    let sp = this.prone ? 0.62 : this.crouch ? 1.25 : wantRun ? 4.5 : 2.35; sp *= 1 - 0.5 * s.limp; sp *= 1 - 0.25 * clamp((s.v.energy - 60) / 40); sp *= this.slow * (this.gait ?? 1);
+    let sp = this.prone ? 0.62 : this.crouch ? 1.25 : wantRun ? 4.5 : 2.35; sp *= 1 - 0.5 * s.limp; sp *= 1 - 0.25 * clamp((s.v.energy - 60) / 40); sp *= this.slow * (this.gait ?? 1) * (this.haul ?? 1);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); let wx = (mx * cy + mz * sy) * sp, wz = (-mx * sy + mz * cy) * sp;
 
     // ladders

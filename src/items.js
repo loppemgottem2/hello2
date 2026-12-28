@@ -11,6 +11,7 @@ const G = (...a) => { const g = new THREE.Group(); if (a.length) g.add(...a); re
 const PI2 = Math.PI / 2;
 
 export const INV = {
+  flashlight: { name: 'Flashlight', verb: 'Put away or take out' },
   battery: { name: 'Batteries', verb: 'Load into flashlight' }, can: { name: 'Canned food', verb: 'Eat' }, scrap: { name: 'Scrap', verb: 'Throw' },
   bandage: { name: 'Bandage', verb: 'Use' }, antibiotics: { name: 'Antibiotics', verb: 'Take' }, antidote: { name: 'Antidote', verb: 'Inject' },
   iodine: { name: 'Iodine', verb: 'Take' }, painkillers: { name: 'Painkillers', verb: 'Take' }, splint: { name: 'Splint', verb: 'Use' }, handcuffs: { name: 'Handcuffs', verb: 'Use on the thing' }, wrench: { name: 'Rusty wrench', verb: 'You hit with this' }, crowbar: { name: 'Crowbar', verb: 'You hit and pry with this' },

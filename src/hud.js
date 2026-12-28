@@ -6,6 +6,7 @@ import { clamp, lerp, damp, rnd, Rng } from './util.js';
 import { INV } from './items.js';
 import { Face } from './face.js';
 import { GUN, round } from './guns.js';
+import { pack, BAG, bagPic } from './bag.js';
 import { BodyMap } from './bodymap.js';
 
 const $ = (id) => document.getElementById(id);
@@ -123,7 +124,7 @@ export class Hud {
   constructor(onUse, renderer) {
     this.bar = new BloodBar(renderer); this.onUse = onUse; const r = $('stats'), more = $('more'); this.sel = null; this.el = {}; r.innerHTML = more.innerHTML = ''; // the 14 rows of 1.0.0 keep their exact places, the later ones stand beside them
     for (const k of KEYS) { const s = STATS[k], b = document.createElement('button'); b.className = 'stat'; b.setAttribute('aria-label', s.name); b.innerHTML = `<b></b><span class="tube"><i style="background:${s.color}"></i></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${s.icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); this.select(this.sel === k ? null : k); b.blur(); }; (KEYS.indexOf(k) < 14 ? r : more).append(b); this.el[k] = { b, f: b.querySelector('i'), g: b.querySelector('b'), sh: -1, gt: 0 }; }
-    this.rounds = roundPics(renderer);
+    this.rounds = roundPics(renderer); $('bagb').prepend(bagPic(renderer)); $('bagb').onclick = (e) => { e.stopPropagation(); this.openBag(!this.bagOpen); $('bagb').blur(); };
     this.face = new Face($('web')); this.map = new BodyMap($('bodymap')); $('big').hidden = true;
   }
   select(k) { this.sel = k; for (const q of KEYS) this.el[q].b.classList.toggle('sel', q === k); const p = $('info'); p.hidden = !k; if (k) { const s = STATS[k]; p.innerHTML = `<b></b><p>${s.what}</p><dl><dt id="whyt">Why it went up</dt><dd id="why"></dd><dt>Goes up from</dt><dd>${s.up}</dd><dt>Comes down with</dt><dd>${s.down}</dd></dl>`; this.title = p.querySelector('b'); this.whyT = 0; } }
@@ -151,7 +152,16 @@ export class Hud {
     { const k = g.guns.cur, D = GUN[k]; $('ammo').hidden = !D; if (D) { const n = g.guns.mag[k]; put('rounds', 'textContent', `${n}/${D.mag}`); $('ammo').classList.toggle('none', !n); if (this.rk !== k) { this.rk = k; const c = $('round').getContext('2d'); c.clearRect(0, 0, 44, 66); c.drawImage(this.rounds[D.ammo], 0, 0); } } } // only with a gun in your hands
   }
   prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { put('ptext', 'textContent', t); put('pkey', 'textContent', k); const v = (prog || 0) * 100 + '%'; if (v !== this.prW) $('pring').style.width = this.prW = v; } $('dot').classList.toggle('on', !!t); }
-  inv(o) { const r = $('inv'); r.innerHTML = ''; let i = 1; this.slots = []; for (const k in INV) if (o[k]) { const b = document.createElement('button'); b.innerHTML = `<kbd>${i}</kbd><span>${INV[k].name}</span><em>${o[k] > 1 ? '×' + o[k] : ''}</em>`; b.title = INV[k].verb; b.onclick = (e) => { e.stopPropagation(); this.onUse(k); b.blur(); }; r.append(b); this.slots.push(k); i++; } }
+  // Four squares of pocket, always on screen in a plain row, and nine more behind the bag's button. A thing takes as many squares as it is big.
+  inv(o) {
+    this.own = o; const P = pack(o), all = [...P.pockets, ...P.bag], cells = (n, w) => Array.from({ length: n }, (_, i) => { const e = document.createElement('i'); e.style.gridArea = `${((i / w) | 0) + 1}/${(i % w) + 1}`; return e; });
+    this.slots = all.map((q) => q.k); if (!o.bag) this.bagOpen = false;
+    const box = (q, i) => { const b = document.createElement('button'), c = $('inv'); if (i < P.pockets.length) b.className = 'w' + q.w; else b.style.gridArea = `${q.r + 1}/${q.c + 1}/span ${q.h}/span ${q.w}`; if (i < 9) { const n = document.createElement('kbd'); n.textContent = i + 1; b.append(n); } const t = document.createElement('span'); t.textContent = INV[q.k].name; if (t.textContent.length > 11 && q.w < 2) b.classList.add('long'); b.append(t); if (q.n > 1) { const e = document.createElement('em'); e.textContent = '×' + q.n; b.append(e); } b.title = `${INV[q.k].verb}. Hold to put it down.`; b.dataset.k = q.k;
+      let held = 0, tm = 0; const off = () => clearTimeout(tm); b.onpointerdown = (e) => { e.stopPropagation(); if (e.button) return; held = 0; off(); tm = setTimeout(() => { held = 1; this.onDrop(q.k); }, 480); }; b.onpointerup = b.onpointerleave = b.onpointercancel = off; b.oncontextmenu = (e) => e.preventDefault(); b.onclick = (e) => { e.stopPropagation(); if (!held) this.onUse(q.k); held = 0; b.blur(); }; return b; };
+    $('pockets').replaceChildren(...P.pockets.map((q, i) => box(q, i))); $('sack').replaceChildren(...cells(BAG * BAG, BAG), ...P.bag.map((q, i) => box(q, i + P.pockets.length)));
+    $('bagb').hidden = !o.bag; const n = P.bag.reduce((a, q) => a + q.w * q.h, 0); $('bagn').textContent = `${n}/${BAG * BAG}`; $('bagbox').hidden = !this.bagOpen; $('bagb').setAttribute('aria-expanded', !!this.bagOpen);
+  }
+  openBag(on) { if (!this.own?.bag) { this.log('You have no bag. Your pockets hold four squares.'); return; } if (this.bagOpen === on) return; this.bagOpen = on; this.inv(this.own); this.onBag?.(on); }
   note(t) { const n = $('note'), c = document.createElement('canvas'), h = Math.round(300 + t.length * 1.1); c.width = 640; c.height = h; drawPaper(c.getContext('2d'), 640, h, new Rng(t.length * 131 + t.charCodeAt(3))); n.style.backgroundImage = `url(${c.toDataURL()})`; $('notet').textContent = t; n.hidden = false; $('notex').onclick = (e) => { e.stopPropagation(); this.closeNote(); }; }
   closeNote() { $('note').hidden = true; }
 }
