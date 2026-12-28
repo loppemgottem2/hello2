@@ -12,7 +12,7 @@ const sagged = (a, b, s, n = 5) => Array.from({ length: n + 1 }, (_, i) => { con
 
 export class Face {
   constructor(cv) { this.cv = cv; cv.width = W; cv.height = H; this.c = cv.getContext('2d'); this.reset(); }
-  reset() { this.webs = []; this.grime = null; this.gc = null; this.runs = []; this.dirt = 0; this.dust = []; this.blink = 0; this.lid = 0; this.mask = 0; this.fog = 0; this.on = false; this.cv.hidden = true; this.wipeT = 0; this.wet = []; }
+  reset() { this.webs = []; this.grime = null; this.gc = null; this.runs = []; this.dirt = 0; this.dust = []; this.blink = 0; this.lid = 0; this.on = false; this.cv.hidden = true; this.wipeT = 0; this.wet = []; }
   // ---- web
   web(single = false) {
     const n = single ? 1 : 7 + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) this.webs.push(this.clump(single, i / n)); this.webs.length = Math.min(this.webs.length, 14); this.on = true; this.cv.hidden = false;
@@ -51,20 +51,14 @@ export class Face {
     for (const d of this.dust) { const x = d.x + Math.sin(this.time * 0.7 + d.w) * 12, y = d.y + Math.cos(this.time * 0.5 + d.w) * 9; d.p.forEach(([px, py], i) => { const q = d.r * (0.45 + ((i * 7) % 5) * 0.09), g = c.createRadialGradient(x + px * 0.55, y + py * 0.55, 0, x + px * 0.55, y + py * 0.55, q); g.addColorStop(0, `rgba(16,11,7,${0.34 + d.a * 0.3})`); g.addColorStop(0.55, `rgba(22,16,10,${0.2 + d.a * 0.2})`); g.addColorStop(1, 'rgba(26,18,11,0)'); c.fillStyle = g; c.fillRect(x + px * 0.55 - q, y + py * 0.55 - q, q * 2, q * 2); }); }
     if (this.dust.length) { const g = c.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, W * 0.62); g.addColorStop(0, 'rgba(40,10,6,0)'); g.addColorStop(1, 'rgba(60,14,8,.4)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
     if (this.lid > 0.01) { const g = c.createLinearGradient(W * 0.44, 0, W * 0.62, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${this.lid})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
-    if (this.mask) this.drawMask(c);
   }
   // Looking out through the eyepieces of a respirator.
-  drawMask(c) {
-    if (!this.maskS) { const s = (this.maskS = sheet()), g = s.getContext('2d'); g.fillStyle = '#070706'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; for (const [w, a] of [[34, 0.25], [18, 0.5], [0, 1]]) { g.fillStyle = `rgba(0,0,0,${a})`; g.beginPath(); const e = 26 - w; g.moveTo(W * 0.5, H * 0.13 - e); g.bezierCurveTo(W * 0.8, H * 0.0 - e, W * 0.99 + e, H * 0.1, W * 0.965 + e, H * 0.52); g.bezierCurveTo(W * 0.94 + e, H * 0.94 + e, W * 0.66, H * 1.0 + e, W * 0.565, H * 0.83 + e); g.quadraticCurveTo(W * 0.5, H * 0.74 + e, W * 0.435, H * 0.83 + e); g.bezierCurveTo(W * 0.34, H * 1.0 + e, W * 0.06 - e, H * 0.94 + e, W * 0.035 - e, H * 0.52); g.bezierCurveTo(W * 0.01 - e, H * 0.1, W * 0.2, 0 - e, W * 0.5, H * 0.13 - e); g.fill(); }
-      g.globalCompositeOperation = 'source-over'; for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(200,205,190,${rnd(0.02, 0.09)})`; g.lineWidth = rnd(0.4, 1.2); const x = rnd(90, W - 90), y = rnd(60, H - 90), a = rnd(TAU), l = rnd(8, 90); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 0.5); g.stroke(); } for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(30,26,18,${rnd(0.08, 0.3)})`; g.beginPath(); g.arc(rnd(60, W - 60), rnd(40, H - 60), rnd(0.8, 5), 0, TAU); g.fill(); } const q = g.createLinearGradient(0, 0, W, H); q.addColorStop(0.3, 'rgba(210,220,205,0)'); q.addColorStop(0.36, 'rgba(210,220,205,.05)'); q.addColorStop(0.42, 'rgba(210,220,205,0)'); g.fillStyle = q; g.fillRect(0, 0, W, H); }
-    if (this.fog > 0.02) { const g = c.createRadialGradient(W / 2, H * 1.02, 20, W / 2, H * 1.02, H * 0.75); g.addColorStop(0, `rgba(150,158,150,${this.fog * 0.5})`); g.addColorStop(1, 'rgba(150,158,150,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); } c.drawImage(this.maskS, 0, 0);
-  }
   update(dt, time, breath = 0) {
-    this.time = time; if (!this.on && !this.mask) return; if (this.mask) this.fog = damp(this.fog, breath, 2, dt);
+    this.time = time; if (!this.on) return;
     for (const w of this.webs) if (w.go) w.t += dt * 1.7; this.webs = this.webs.filter((w) => w.t < 1);
     for (const q of this.wet) { q.t -= dt; q.v += 160 * dt * (q.r / 12); q.y += q.v * dt; } this.wet = this.wet.filter((q) => q.t > 0 && q.y < H + 30);
     if (this.gc && this.dirt > 0) { const c = this.gc; for (const r of this.runs) { const s = Math.min(r.v * dt * (0.6 + 0.6 * Math.sin(time * 2 + r.w)), r.l); if (s <= 0) continue; r.l -= s; const x1 = r.x + Math.sin(r.y * 0.03 + r.w) * 0.8; c.strokeStyle = `rgba(${r.col},.6)`; c.lineWidth = r.r * 1.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(r.x, r.y); r.y += s; r.x = x1; c.lineTo(r.x, r.y); c.stroke(); c.strokeStyle = `rgba(${r.col[0] * 0.4},${r.col[1] * 0.4},${r.col[2] * 0.4},.35)`; c.lineWidth = r.r * 0.6; c.stroke(); } this.runs = this.runs.filter((r) => r.y < H + 20 && r.l > 0.5); this.ft = (this.ft || 0) + dt; if (this.ft > 0.4) { this.ft = 0; c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,.016)'; c.fillRect(0, 0, W, H); c.restore(); this.dirt = Math.max(0, this.dirt - 0.005); if (!this.dirt) c.clearRect(0, 0, W, H); } }
     if (this.blink > 0) { this.bt = (this.bt || 0) + dt * 2.6; if (this.bt >= 1) { this.bt = 0; this.blink--; } const t = this.bt; this.lid = this.blink ? clamp(t < 0.35 ? t / 0.35 : t < 0.55 ? 1 : 1 - (t - 0.55) / 0.35) : 0; }
-    const busy = this.webs.length || this.dirt > 0 || this.dust.length || this.blink || this.lid > 0.01 || this.mask || this.wet.length; this.cv.hidden = !busy; this.on = !!busy; if (busy) this.draw();
+    const busy = this.webs.length || this.dirt > 0 || this.dust.length || this.blink || this.lid > 0.01 || this.wet.length; this.cv.hidden = !busy; this.on = !!busy; if (busy) this.draw();
   }
 }
