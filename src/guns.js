@@ -100,7 +100,7 @@ export class Guns {
   // A shotgun going off: the same on a trap and in your hands.
   blast(q, m) { const g = this.g; g.a.burst({ f: 260, dur: 0.5, vol: 1, pos: q, brown: true, type: 'lowpass' }); g.a.burst({ f: 1900, dur: 0.16, vol: 0.9, pos: q }); g.fx.sparks(m, 30); g.fx.puff(m, 16, { r: 0.35, gr: 0.33, b: 0.3 }); g.flash = 1; g.flashP = m; }
   // A rigged shotgun only ever hits what is in front of it.
-  pellets(p, d, n = 14, dmg = 6.2, owner = 'trap', from) { for (let i = 0; i < n; i++) { const q = d.clone().add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(0.085)).normalize(); this.trace(p.clone().addScaledVector(d, 0.08), q, 0.5, dmg, { owner, from, max: 16 }); } }
+  pellets(p, d, n = 14, dmg = 6.2, owner = 'trap', from, max = 16) { for (let i = 0; i < n; i++) { const q = d.clone().add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(0.085)).normalize(); this.trace(p.clone().addScaledVector(d, 0.08), q, 0.5, dmg, { owner, from, max }); } }
   rocket(p, d, owner) { const m = rocketMesh(); m.position.copy(p); this.w.group.add(m); this.fly.push({ kind: 'rocket', m, p: p.clone(), v: d.clone().multiplyScalar(17), t: 0, owner, arm: 0.03 }); }
   grenade(p, v, owner = 'me') { const m = MAKE.grenade(); m.position.copy(p); this.w.group.add(m); this.fly.push({ kind: 'grenade', m, p: p.clone(), v, t: 0, fuse: 2.7, owner }); }
   blow(f) { f.gone = true; this.w.group.remove(f.m); const r = f.kind === 'rocket'; this.g.boom(f.p, r ? 1.25 : 0.95, { shrap: r ? 60 : 80, breach: r, owner: f.owner }); }
