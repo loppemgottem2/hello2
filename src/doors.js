@@ -16,13 +16,19 @@ export function dressDoor(w, d, door, special) {
     for (let i = 0; i < n; i++) { const m = M(boxUV(DOOR_W + rng.range(0.16, 0.36), rng.range(0.15, 0.21), 0.028), mats.dWood, rng.range(-0.05, 0.05), 0.35 + (i / (n - 1)) * 1.65 + rng.range(-0.06, 0.06), 0.205 + (i % 2) * 0.03, 0, 0, rng.range(-0.16, 0.16)); for (const q of [-1, 1]) for (const v of [-0.035, 0.035]) m.add(M(new THREE.CylinderGeometry(0.007, 0.007, 0.008, 7).rotateX(Math.PI / 2), mats.steel, q * (DOOR_W / 2 + 0.02), v, 0.017)); m.hp = rng.int(3, 5); g.add(m); B.l.push(m); }
     w.group.add(g); B.g = g; const t = 0.13, o = ax ? [d.px + s * 0.22, d.pz] : [d.px, d.pz + s * 0.22]; B.c = w.col(o[0] - (ax ? t : DOOR_W / 2), y, o[1] - (ax ? DOOR_W / 2 : t), o[0] + (ax ? t : DOOR_W / 2), y + 2.2, o[1] + (ax ? DOOR_W / 2 : t), 'wood'); B.c.boards = B; door.boards = B; door.open = false;
   } else if (rng.chance(0.1)) { // a hasp and padlock on both faces
-    door.lock = { hp: rng.int(3, 6), ms: [] }; door.open = false; door.stuck = 0; const x = DOOR_W - 0.3; for (const s of [-1, 1]) { const g = new THREE.Group(); g.add(M(boxUV(0.15, 0.04, 0.006), mats.steel, 0.02, 0.05, 0), M(new THREE.TorusGeometry(0.019, 0.0048, 7, 16, Math.PI), mats.steel, 0, 0.028, 0.014 * s), M(boxUV(0.056, 0.05, 0.022), mats.brass, 0, 0, 0.014 * s), M(new THREE.CylinderGeometry(0.005, 0.005, 0.003, 8).rotateX(Math.PI / 2), mats.black, 0, -0.006, 0.0262 * s)); g.position.set(x, 1.22, s * 0.04); door.g.add(g); door.lock.ms.push(g); } w.keysWanted = (w.keysWanted || 0) + 1;
+    door.lock = { hp: rng.int(3, 6), ms: [] }; door.open = false; const x = DOOR_W - 0.3; for (const s of [-1, 1]) { const g = new THREE.Group(); g.add(M(boxUV(0.15, 0.04, 0.006), mats.steel, 0.02, 0.05, 0), M(new THREE.TorusGeometry(0.019, 0.0048, 7, 16, Math.PI), mats.steel, 0, 0.028, 0.014 * s), M(boxUV(0.056, 0.05, 0.022), mats.brass, 0, 0, 0.014 * s), M(new THREE.CylinderGeometry(0.005, 0.005, 0.003, 8).rotateX(Math.PI / 2), mats.black, 0, -0.006, 0.0262 * s)); g.position.set(x, 1.22, s * 0.04); door.g.add(g); door.lock.ms.push(g); } w.keysWanted = (w.keysWanted || 0) + 1;
   }
 }
 // A slab of wall that is not a wall.
 export function secretPanel(w, d) { const g = new THREE.Group(), W = DOOR_W + 0.06, zone = w.zones.get(d.a * 2 + (w.L.rooms[d.a].dbl ? 0 : d.level)) || {}, m = M(boxUV(W, DOOR_H + 0.04, 0.27), mats.dStone, W / 2 - 0.13, DOOR_H / 2, 0); g.add(m); for (const s of [-1, 1]) { g.add(M(boxUV(0.014, DOOR_H, 0.004), mats.black, -0.125, DOOR_H / 2, s * 0.137), M(boxUV(0.014, DOOR_H, 0.004), mats.black, W - 0.135, DOOR_H / 2, s * 0.137), M(boxUV(0.09, 0.03, 0.004), mats.dRust, W - 0.24, 1.1, s * 0.137)); } return g; }
 
 export const DoorWork = {
+  // Whoever goes through a door without being after you leaves it as it was: shut, and rusted if it was rusted.
+  passing(d, who, was) { const l = (this.ajar ??= []); if (d.open && !d.gone && !l.some((q) => q.d === d)) l.push({ d, who, was, t: 0 }); },
+  shutBehind(dt) {
+    const l = this.ajar; if (!l?.length) return; this.ajar = l.filter((q) => { const { d, who } = q, c = d.c, p = V((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2), far = (o, r) => Math.hypot(o.x - p.x, o.z - p.z) > r || Math.abs(o.y - p.y) > 2.4; q.t += dt; if (!d.open || d.gone) return false;
+      if (q.t < 1.6 || !far(who.pos, 1.3) || !far(this.pl.pos, 1.5) || (this.net?.others || []).some((o) => o.live && !far(o, 1.5))) return q.t < 60; this.door(d, p); if (!d.open) d.stuck = q.was; return false; });
+  },
   // Returns true when the door will not open yet.
   barred(d, p) {
     const s = this.s, I = this.items; if (d.boards) { const side = V(this.pl.pos.x - p.x, 0, this.pl.pos.z - p.z).dot(d.boards.n); if (I.crowbar && side > 0) { this.pl.body.play('hit', 0.5); this.hitBoards(d.boards, 5, d.boards.p); s.say('pry', 'You lever a board off with the crowbar', 4); } else { s.say('boarded', side > 0 ? 'Boarded up. Hit the boards to break them off.' : 'Something is nailed across the other side', 5); audio(this).hit('wood', p); if (side <= 0) this.hitBoards(d.boards, 1, d.boards.p); } return true; }

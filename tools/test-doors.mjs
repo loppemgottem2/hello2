@@ -1,0 +1,10 @@
+// Doors stay as they were when the shadow or a calm worker walks through. node tools/test-doors.mjs
+import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); let pw; try { pw = require('playwright'); } catch { pw = require(process.env.PLAYWRIGHT || '/opt/node22/lib/node_modules/playwright'); }
+const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 180 } }); let bad = 0; p.on('pageerror', (e) => { bad++; console.log('FAIL page', e.message); }); await p.goto('file://' + process.cwd() + '/index.html?lowres=1');
+const r = await p.evaluate(async () => { window.__manual = true; await __dbg.begin(7); const D = __dbg, g = D.g, E = g.ent, V = E.pos.constructor, res = {}; g.nextEvent = 1e9; if (g.worker) g.worker.dead = true;
+  const ds = g.w.L.doors.filter((d) => d.door && !d.secret && !d.drown && !d.door.open && !d.door.lock && !d.door.boards && !d.sill); res.n = ds.length; const step = (n) => { for (let i = 0; i < n; i++) { g.s.health = 100; E.outT = 1e9; D.step(1); } };
+  const d = ds.find((q) => q.door.stuck) || ds[0], q = d.door, y = d.level * 4.5, ax = d.axis === 'x', at = (k) => new V(d.px + (ax ? k : 0), y, d.pz + (ax ? 0 : k)); q.stuck = 1; res.y = y;
+  const who = { pos: at(0) }; q.stuck = 0; g.door(q, at(0)); g.passing(q, who, 1); step(120); res.stays = q.open; who.pos = at(3); step(130); res.shut = !q.open && q.c.on; res.rust = q.stuck; // walks through and away
+  q.stuck = 0; g.door(q, at(0)); g.passing(q, who, 1); g.pl.pos.copy(at(0.4)); for (let i = 0; i < 130; i++) { g.pl.pos.copy(at(0.4)); step(1); } res.notOnYou = q.open; return res; });
+const need = { stays: true, shut: true, rust: 1, notOnYou: true }; for (const k in need) if (r[k] !== need[k]) { bad++; console.log('FAIL', k, r[k]); }
+await b.close(); console.log(bad ? 'failed' : 'doors ok', JSON.stringify(r)); process.exit(bad ? 1 : 0);
