@@ -24,7 +24,7 @@ export function themes(w) {
   z = pickZ(0.17); if (z) { z.is = 'rotten'; z.air = 'spores'; }
   for (let i = 0; i < 2; i++) { z = pickZ(0.35, (q) => q.room.fresh); if (z) { z.is = 'slab'; z.floor = 'smooth'; z.bare = true; } }
   z = pickZ(0.3, (q) => q.level === 0 && doorsOf(q).some((d) => !d.sill && !d.secret && !d.drown && d.a !== L.spawn && d.b !== L.spawn)); if (z) { z.is = 'stream'; z.streamD = rng.pick(doorsOf(z).filter((d) => !d.sill && !d.secret && !d.drown && d.a !== L.spawn && d.b !== L.spawn)); z.streamD.leaf = false; }
-  z = pickZ(0.55, (q) => q.level === 1 && doorsOf(q).some((d) => L.rooms[d.a].kind === 'atrium' || L.rooms[d.b].kind === 'atrium')); if (z) { z.is = 'falls'; z.streamD = doorsOf(z).find((d) => L.rooms[d.a].kind === 'atrium' || L.rooms[d.b].kind === 'atrium'); z.streamD.leaf = false; }
+  z = pickZ(0.25, (q) => q.level === 1 && doorsOf(q).some((d) => L.rooms[d.a].kind === 'atrium' || L.rooms[d.b].kind === 'atrium')); if (z) { z.is = 'falls'; z.streamD = doorsOf(z).find((d) => L.rooms[d.a].kind === 'atrium' || L.rooms[d.b].kind === 'atrium'); z.streamD.leaf = false; }
 }
 
 // A skin of liquid with a ragged edge, as real geometry so it can hug a corner or run through a door.
