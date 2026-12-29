@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mats } from './textures.js';
 import { WATER_Y } from './layout.js';
 
-const N = 64, STEPS = 28, TAU = Math.PI * 2, LIQUID = ['puddle', 'sewage', 'oil', 'waste', 'acid'];
+const N = 64, TAU = Math.PI * 2, LIQUID = ['puddle', 'sewage', 'oil', 'waste', 'acid'];
 const inside = (l, x, z) => { let on = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const a = l[i], b = l[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
 const box = (l) => l.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
 // Water with this outline lies on the floor.
@@ -19,7 +19,8 @@ export function wetNear(w, x, y, z, r) {
   const near = (w.b.wets || []).filter((q) => Math.abs(q.y - y) < 0.3 && x + r > q.b[0] && x - r < q.b[2] && z + r > q.b[1] && z - r < q.b[3]), rooms = [];
   for (const Z of w.zones.values()) if ((Z.flood || Z.shallow || Z.drained) && Math.abs(Z.y0 + (Z.flood || Z.shallow || 0) - y) < 0.3) rooms.push([Z.x0 + 0.13, Z.z0 + 0.13, Z.x1 - 0.13, Z.z1 - 0.13]);
   if (Math.abs(y - WATER_Y) < 0.012 || y < WATER_Y) { const p = w.L.pool; rooms.push([p.x0, p.z0, p.x1, p.z1]); }
-  return (a, c) => rooms.some((b) => a > b[0] && a < b[2] && c > b[1] && c < b[3]) || near.some((q) => a > q.b[0] && a < q.b[2] && c > q.b[1] && c < q.b[3] && inside(q.l, a, c));
+  const wet = (a, c) => rooms.some((b) => a > b[0] && a < b[2] && c > b[1] && c < b[3]) || near.some((q) => a > q.b[0] && a < q.b[2] && c > q.b[1] && c < q.b[3] && inside(q.l, a, c));
+  wet.lines = [...near.map((q) => q.l), ...rooms.map((b) => [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]])]; return wet;
 }
 // For every ring on the water: how far it can run in each direction before the water ends.
 export class Reach {
@@ -27,7 +28,13 @@ export class Reach {
   // false: there is no water at the middle at all
   set(row, w, x, y, z, r) {
     const wet = wetNear(w, x, y, z, r); if (!wet(x, z)) return false;
-    for (let i = 0; i < N; i++) { const a = (i / N) * TAU, c = Math.cos(a) * r, s = Math.sin(a) * r; let k = 1; for (let j = 1; j <= STEPS; j++) if (!wet(x + (c * j) / STEPS, z + (s * j) / STEPS)) { let lo = (j - 1) / STEPS, hi = j / STEPS; for (let n = 0; n < 4; n++) { const m = (lo + hi) / 2; if (wet(x + c * m, z + s * m)) lo = m; else hi = m; } k = lo; break; } this.d[row * N + i] = Math.floor(k * 255); }
+    // every edge that a line from the middle crosses, in order: the water ends at the first one with nothing wet behind it, however thin the gap is
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU, c = Math.cos(a) * r, s = Math.sin(a) * r, cut = [1]; let k = 1;
+      for (const l of wet.lines) for (let m = 0, n = l.length - 1; m < l.length; n = m++) { const ax = l[n][0] - x, az = l[n][1] - z, ex = l[m][0] - l[n][0], ez = l[m][1] - l[n][1], D = c * ez - s * ex; if (Math.abs(D) < 1e-9) continue; const f = (ax * ez - az * ex) / D, g = (ax * s - az * c) / D; if (f > 0 && f < 1 && g >= 0 && g <= 1) cut.push(f); }
+      cut.sort((p, q) => p - q); for (let m = 0, was = 0; m < cut.length; was = cut[m++]) if (cut[m] - was > 1e-4 && !wet(x + (c * (was + cut[m])) / 2, z + (s * (was + cut[m])) / 2)) { k = was; break; }
+      this.d[row * N + i] = Math.floor(k * 255);
+    }
     this.t.needsUpdate = true; return true;
   }
 }
