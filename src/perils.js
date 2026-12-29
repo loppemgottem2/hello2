@@ -101,7 +101,7 @@ export const Perils = {
   flaskHits(t, dt) {
     if (!t.m.chem) return false; t.age = (t.age || 0) + dt; const p = t.m.position, on = (x, y, z, h = 1.8) => Math.hypot(x - p.x, z - p.z) < 0.34 && p.y > y && p.y < y + h, W = this.worker, P = this.pl.pos; let hit = W && !W.dead && on(W.pos.x, W.pos.y, W.pos.z) || this.ent.state === 'hunt' && on(this.ent.pos.x, this.ent.pos.y, this.ent.pos.z, 2.1); if (t.age > 0.15) for (const q of this.net?.others || []) hit ||= q.live && on(q.x, q.y, q.z); if (t.ghost && t.age > 0.1) hit ||= !this.watch && on(P.x, P.y, P.z, this.pl.eye + 0.1); if (!hit) return false; this.scene.remove(t.m); this.shatter(t.m.chem, p.clone()); return true;
   },
-  throwFlask() { const [c, sh] = this.chems?.pop() || [pickr(CHEMS), 'tube']; this.items.flask--; this.hud.inv(this.items); this.pl.body.play('hit', 0.35); this.lob(MAKE.flask(null, c, sh), 'flask'); },
+  throwFlask(soft) { const [c, sh] = this.chems?.pop() || [pickr(CHEMS), 'tube']; this.items.flask--; this.hud.inv(this.items); this.pl.body.play('hit', 0.35); this.lob(MAKE.flask(null, c, sh), 'flask', { soft }); },
   // A bullet, a fist or a blast that meets a bat or a flask.
   hitPeril(o, d, max, r = 0.12) {
     let n = 0; for (const h of this.w.hazards) { if (h.done || (h.type !== 'bat' && h.type !== 'flask')) continue; const c = h.type === 'bat' ? h.p : V(h.x, h.y + 0.07, h.z), q = c.clone().sub(o), t = q.dot(d); if (t < 0 || t > max || q.lengthSq() - t * t > r * r) continue; n++; if (h.type === 'bat') downBat(h, this); else { smash(h, this); const p = V(h.x, h.y, h.z); this.net?.tell('shatter', { c: h.chem, p: p.toArray() }); this.shatter(h.chem, p); } } return n;

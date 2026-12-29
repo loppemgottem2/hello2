@@ -11,7 +11,7 @@ export const DO = {
   throw(g, a) { const m = a.k === 'scrap' ? scrapOf(a.s) : MAKE[a.k](a.cn || g.w.crng, a.c, a.sh); m.position.set(...a.p); g.scene.add(m); if (a.fl) g.burn(m, a.fl, true); g.thrown.push({ m, v: V(a.v), n: 0, ghost: true, item: a.k === 'scrap' ? null : a.k }); },
   shatter(g, a) { g.shatter(a.c, V(a.p)); },
   limb(g, a) { g.gush(V(a.at), 40); g.soon.push(() => g.limbFlies(a.p, V(a.at))); },
-  scrap(g, a) { const m = scrapOf(a.s); m.position.set(...a.p); g.w.group.add(m); const o = { kind: 'item', item: 'scrap', pos: V(a.p), r: 0.32, mesh: m, act: 'grab', label: () => 'Pick up scrap', use: () => { g.take(o); g.give('scrap', 1); (g.scraps ??= []).push(m.scrap); } }; g.w.interactables.push(o); },
+  scrap(g, a) { const m = scrapOf(a.s); m.position.set(...a.p); g.w.group.add(m); const o = { kind: 'item', item: 'scrap', pos: V(a.p), r: 0.32, mesh: m, act: 'grab', label: () => 'Pick up scrap', use: () => { g.take(o); g.give('scrap', 1); (g.scraps ??= []).push(m.scrap); } }; g.w.interactables.push(o); g.afloat(m, 'scrap', o); },
   str(g, a) { cutStrand(g.w, a.i); },
   mess(g, a) { g.spill(a.x, a.y, a.z, a.s, a.k); },
   turd(g, a) { g.turd(a.x, a.y, a.z, a.a, a.id); },
