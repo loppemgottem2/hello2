@@ -48,8 +48,11 @@ export class Cull {
     if (!ok) return (u.cull = false); if (o.isInstancedMesh) return (u.cull = { im: 1 });
     o.updateMatrixWorld(true); B.setFromObject(o); if (B.isEmpty()) return (u.cull = false); B.getCenter(P); const r = B.getSize(S).length() / 2; M.copy(o.matrixWorld).invert(); return (u.cull = { c: P.clone().applyMatrix4(M), r: r * (limbs ? 1.2 : 1) + (limbs ? 0.35 : 0.05), t: this.n + (limbs ? 40 + (o.id % 40) : 500 + (o.id % 300)) });
   }
+  // All that the flashlight on the floor can shine on.
+  cone(t) { const c = (this.cc ??= new THREE.PerspectiveCamera()), s = t.shadow.camera; c.fov = (t.angle * 360) / Math.PI + 1; c.near = s.near; c.far = s.far; c.updateProjectionMatrix(); t.updateWorldMatrix(true, false); t.target.updateWorldMatrix(true, false); c.position.setFromMatrixPosition(t.matrixWorld); c.lookAt(S.setFromMatrixPosition(t.target.matrixWorld)); c.updateMatrixWorld(); return (this.fr ??= new THREE.Frustum()).setFromProjectionMatrix(M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); }
   hide(cam) {
-    const torch = this.torch; this.n++; this.off.length = 0; this.eye = cam.getWorldPosition(this.e ??= V()); const m = torch && torch.intensity > 0 && !torch.userData.loose ? torch.getWorldPosition(T).distanceTo(this.eye) + 0.1 : 0.15; const loose = torch?.userData.loose; if (loose ? torch.shadow.needsUpdate : m > 1.5) return; // a shadow may fall into view from something just out of it
+    const torch = this.torch; this.n++; this.off.length = 0; this.eye = cam.getWorldPosition(this.e ??= V()); const m = torch && torch.intensity > 0 && !torch.userData.loose ? torch.getWorldPosition(T).distanceTo(this.eye) + 0.1 : 0.15; const loose = torch?.userData.loose; if (!loose && m > 1.5) return; // a shadow may fall into view from something just out of it
+    const cone = loose && torch.castShadow && torch.shadow.needsUpdate ? this.cone(torch) : null;
     this.vp.multiplyMatrices(cam.projectionMatrix, M.copy(cam.matrixWorld).invert()); this.holes(); if (!this.look(m)) return; const b = (this.b ??= [0, 0, 0, 0, 0, 0]);
     for (const l of [this.w.group.children, this.scene.children]) for (const o of l) {
       if (!o.visible || o === this.w.group) continue; const u = o.userData, x = u.box; let show;
@@ -58,6 +61,7 @@ export class Cull {
         let s = u.cull; if (s === undefined || (s && s.t < this.n)) s = this.size(o); if (!s) continue; let r; if (s.im) { P.copy(o.boundingSphere.center); r = o.boundingSphere.radius; } else { if (!o.matrixAutoUpdate) P.copy(s.c).applyMatrix4(o.matrix); else P.copy(s.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position); r = s.r; }
         b[0] = P.x - r; b[1] = P.y - r; b[2] = P.z - r; b[3] = P.x + r; b[4] = P.y + r; b[5] = P.z + r; show = this.sees(b, m, -0.12);
       }
+      if (!show && cone?.intersectsBox(B.set(S.set(b[0], b[1], b[2]), T.set(b[3], b[4], b[5])))) continue; // it can still throw a shadow from the flashlight that lies there
       if (!show) { o.visible = false; this.off.push(o); }
     }
     this.hidden = this.off.length;

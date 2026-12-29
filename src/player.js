@@ -7,6 +7,8 @@ import { GUN } from './guns.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const STAND = 1.64, CROUCH = 0.92, PRONE = 0.36;
+// Takes a model that will not be used again out of the game and out of the graphics memory.
+export function junk(o) { if (!o) return; o.removeFromParent(); o.traverse((m) => m.geometry?.dispose()); }
 export function nearify(o) { o.traverse((m) => { if (m.isMesh) { m.material = nearMat(m.material); m.frustumCulled = false; } }); return o; }
 
 export class Player {

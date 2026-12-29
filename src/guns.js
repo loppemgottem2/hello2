@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { mats, U, wallHoles } from './textures.js';
 import { boxUV } from './world.js';
 import { MAKE } from './items.js';
-import { nearify } from './player.js';
+import { junk, nearify } from './player.js';
 import { killCritter, thrownAt } from './hazards.js';
 import { roomAt } from './layout.js';
 import { clamp, damp, dist2, rnd, Rng } from './util.js';
@@ -58,7 +58,7 @@ export class Guns {
     this.g = g; this.w = g.w; this.cur = null; this.mag = { pistol: 0, rifle: 0, shotgun: 0, bazooka: 0 }; this.t = 0; this.rec = 0; this.fly = []; this.brass = []; this.lines = []; this.hits = 0; this.breaches = 0; U.uHoleN.value = 0;
     this.holes = new Marks(this.w, mats.bulletHole, 220); this.tears = new Marks(this.w, mats.tear, 170); this.view = new THREE.Group(); g.pl.body.arms.add(this.view); const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 6), 3)); this.lm = new THREE.LineSegments(lg, mats.tracer); this.lm.frustumCulled = false; this.lm.visible = false; this.w.group.add(this.lm);
   }
-  hold(k, quiet) { const g = this.g; if (g.pl.swim && this.cur !== k) { g.s.log('Not while you are swimming'); return; } this.cur = this.cur === k ? null : k; this.view.clear(); g.pl.armed = this.cur; if (this.cur) g.unhand(); else if (g.hud && !g.handK) g.hud.lit = null; if (g.carry && this.cur) g.letGo(0.4); if (this.cur) { this.model = nearify(gunMesh(k)); this.view.add(this.model); if (this.model.shell) this.model.shell.visible = this.mag.bazooka > 0; g.a.metal({ f: 700, vol: 0.14, dur: 0.12 }); if (!this.mag[k] && g.items[GUN[k].ammo]) this.load(); } if (!quiet) g.s.log(this.cur ? `You hold the ${GUN[k].name}. ${this.mag[k] ? this.mag[k] + ' loaded.' : 'It is empty.'}` : 'You put it away'); }
+  hold(k, quiet) { const g = this.g; if (g.pl.swim && this.cur !== k) { g.s.log('Not while you are swimming'); return; } this.cur = this.cur === k ? null : k; for (const m of [...this.view.children]) junk(m); g.pl.armed = this.cur; if (this.cur) g.unhand(); else if (g.hud && !g.handK) g.hud.lit = null; if (g.carry && this.cur) g.letGo(0.4); if (this.cur) { this.model = nearify(gunMesh(k)); this.view.add(this.model); if (this.model.shell) this.model.shell.visible = this.mag.bazooka > 0; g.a.metal({ f: 700, vol: 0.14, dur: 0.12 }); if (!this.mag[k] && g.items[GUN[k].ammo]) this.load(); } if (!quiet) g.s.log(this.cur ? `You hold the ${GUN[k].name}. ${this.mag[k] ? this.mag[k] + ' loaded.' : 'It is empty.'}` : 'You put it away'); }
   load() { const k = this.cur, D = GUN[k], g = this.g; const n = Math.min(D.mag - this.mag[k], g.items[D.ammo] || 0); if (n <= 0) return false; g.items[D.ammo] -= n; this.mag[k] += n; this.t = k === 'bazooka' ? 1.8 : 1.1; g.pl.body.play('cuff', this.t); g.a.metal({ f: 520, vol: 0.2, dur: 0.12 }); g.a.metal({ f: 880, vol: 0.2, dur: 0.1, at: 0.45 }); g.hud.inv(g.items); if (this.model.shell) this.model.shell.visible = true; return true; }
   reload(ammo) { const k = Object.keys(GUN).find((q) => GUN[q].ammo === ammo), g = this.g; if (!g.items[k]) { g.s.log(`These fit a ${GUN[k].name}. You do not have one.`); return; } if (this.cur !== k) this.hold(k); else if (!this.load()) g.s.log(this.mag[k] < GUN[k].mag ? 'You have nothing to load it with' : 'It is already full'); }
   shoot() {

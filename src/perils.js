@@ -1,4 +1,5 @@
 // The rarest things in the building: an iron press that never stops, a saw in the floor, roaches, a bat, and a bench of glowing chemistry.
+import { junk } from './player.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mats } from './textures.js';
@@ -99,7 +100,7 @@ export const Perils = {
   },
   // Thrown glass breaks on the first body it meets.
   flaskHits(t, dt) {
-    if (!t.m.chem) return false; t.age = (t.age || 0) + dt; const p = t.m.position, on = (x, y, z, h = 1.8) => Math.hypot(x - p.x, z - p.z) < 0.34 && p.y > y && p.y < y + h, W = this.worker, P = this.pl.pos; let hit = W && !W.dead && on(W.pos.x, W.pos.y, W.pos.z) || this.ent.state === 'hunt' && on(this.ent.pos.x, this.ent.pos.y, this.ent.pos.z, 2.1); if (t.age > 0.15) for (const q of this.net?.others || []) hit ||= q.live && on(q.x, q.y, q.z); if (t.ghost && t.age > 0.1) hit ||= !this.watch && on(P.x, P.y, P.z, this.pl.eye + 0.1); if (!hit) return false; this.scene.remove(t.m); this.shatter(t.m.chem, p.clone()); return true;
+    if (!t.m.chem) return false; t.age = (t.age || 0) + dt; const p = t.m.position, on = (x, y, z, h = 1.8) => Math.hypot(x - p.x, z - p.z) < 0.34 && p.y > y && p.y < y + h, W = this.worker, P = this.pl.pos; let hit = W && !W.dead && on(W.pos.x, W.pos.y, W.pos.z) || this.ent.state === 'hunt' && on(this.ent.pos.x, this.ent.pos.y, this.ent.pos.z, 2.1); if (t.age > 0.15) for (const q of this.net?.others || []) hit ||= q.live && on(q.x, q.y, q.z); if (t.ghost && t.age > 0.1) hit ||= !this.watch && on(P.x, P.y, P.z, this.pl.eye + 0.1); if (!hit) return false; junk(t.m); this.shatter(t.m.chem, p.clone()); return true;
   },
   throwFlask(soft) { const [c, sh] = this.chems?.pop() || [pickr(CHEMS), 'tube']; this.items.flask--; this.hud.inv(this.items); this.pl.body.play('hit', 0.35); this.lob(MAKE.flask(null, c, sh), 'flask', { soft }); },
   // A bullet, a fist or a blast that meets a bat or a flask.

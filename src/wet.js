@@ -28,10 +28,12 @@ export class Reach {
   // false: there is no water at the middle at all
   set(row, w, x, y, z, r) {
     const wet = wetNear(w, x, y, z, r); if (!wet(x, z)) return false;
+    const E = []; for (const l of wet.lines) for (let m = 0, n = l.length - 1; m < l.length; n = m++) { const p = l[n], q = l[m]; if (Math.min(p[0], q[0]) < x + r && Math.max(p[0], q[0]) > x - r && Math.min(p[1], q[1]) < z + r && Math.max(p[1], q[1]) > z - r) E.push(p[0] - x, p[1] - z, q[0] - p[0], q[1] - p[1]); } // only the edges it can reach
+    if (!E.length) { this.d.fill(255, row * N, row * N + N); this.t.needsUpdate = true; return true; }
     // every edge that a line from the middle crosses, in order: the water ends at the first one with nothing wet behind it, however thin the gap is
     for (let i = 0; i < N; i++) {
       const a = (i / N) * TAU, c = Math.cos(a) * r, s = Math.sin(a) * r, cut = [1]; let k = 1;
-      for (const l of wet.lines) for (let m = 0, n = l.length - 1; m < l.length; n = m++) { const ax = l[n][0] - x, az = l[n][1] - z, ex = l[m][0] - l[n][0], ez = l[m][1] - l[n][1], D = c * ez - s * ex; if (Math.abs(D) < 1e-9) continue; const f = (ax * ez - az * ex) / D, g = (ax * s - az * c) / D; if (f > 0 && f < 1 && g >= 0 && g <= 1) cut.push(f); }
+      for (let m = 0; m < E.length; m += 4) { const ax = E[m], az = E[m + 1], ex = E[m + 2], ez = E[m + 3], D = c * ez - s * ex; if (Math.abs(D) < 1e-9) continue; const f = (ax * ez - az * ex) / D, g = (ax * s - az * c) / D; if (f > 0 && f < 1 && g >= 0 && g <= 1) cut.push(f); }
       cut.sort((p, q) => p - q); for (let m = 0, was = 0; m < cut.length; was = cut[m++]) if (cut[m] - was > 1e-4 && !wet(x + (c * (was + cut[m])) / 2, z + (s * (was + cut[m])) / 2)) { k = was; break; }
       this.d[row * N + i] = Math.floor(k * 255);
     }

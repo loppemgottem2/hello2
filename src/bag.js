@@ -4,7 +4,7 @@ import { mats } from './textures.js';
 import { INV, MAKE } from './items.js';
 import { GUN } from './guns.js';
 import { Rng, clamp, rnd } from './util.js';
-import { nearify } from './player.js';
+import { junk, nearify } from './player.js';
 import { SCRAPS } from './items.js';
 import { scrapOf } from './sync.js';
 
@@ -86,7 +86,7 @@ export const Carrying = {
   swapLight() { const S = this.spares || []; let b = -1; S.forEach((c, i) => { if (c > 0 && (b < 0 || c > S[b])) b = i; }); if (b < 0) return false; [S[b], this.battery] = [this.battery, S[b]]; this.torchOn = this.pl.torchHeld = true; this.s.log('You switch to the other flashlight', 'good'); return true; },
   // ---- in your hand. A gun or anything else, one at a time; the flashlight stays in the other hand.
   inHands() { return this.handK || this.guns.cur || null; },
-  unhand() { if (!this.handK) return; this.handK = null; this.handM?.removeFromParent(); this.handM = null; this.pl.holding = false; this.hud.lit = null; this.hud.inv(this.items); },
+  unhand() { if (!this.handK) return; this.handK = null; junk(this.handM); this.handM = null; this.pl.holding = false; this.hud.lit = null; this.hud.inv(this.items); },
   // Tap once to take it in your hand, again to put it away.
   equip(k) {
     const I = this.items, G = this.guns, pl = this.pl; if (!INV[k] || !I[k] || this.s.dead) return; if (this.noHands) { this.s.log('Your fingers will not close', 'bad'); return; }
@@ -100,7 +100,7 @@ export const Carrying = {
   // Every frame: used up, broken hands, or the other hand is the good one now.
 handCheck() {
     const k = this.handK; if (!k) return; if (!this.items[k] || this.noHands) { this.unhand(); return; }
-    if (this.items.on?.()[k] && this.items[k] < 2) { if (this.handM) { this.handM.removeFromParent(); this.handM = null; this.pl.holding = false; } return; } // it went from your hand onto you
+    if (this.items.on?.()[k] && this.items[k] < 2) { if (this.handM) { junk(this.handM); this.handM = null; this.pl.holding = false; } return; } // it went from your hand onto you
     if (!this.handM) { this.handK = null; this.equip(k); return; } // and came back off
     const h = this.pl.body.arm(this.pl.body.main).hand; if (this.handM.parent !== h) h.add(this.handM);
   },
