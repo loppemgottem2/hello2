@@ -1,4 +1,5 @@
 // The room that is full to the ceiling: what comes out when it opens, where all of it goes, and what it leaves behind.
+import { wetPoly } from './wet.js';
 import * as THREE from 'three';
 import { clamp, rnd, Rng } from './util.js';
 import { mats, patch, U, torchU } from './textures.js';
@@ -64,7 +65,7 @@ export const Flood = {
     while (Q.length) { const q = Q.shift(); if (q.n >= 3) continue; const from = V(q.d.px, 0, q.d.pz); for (const d of q.r.doors[0]) { const r = L.rooms[d.a === q.r.id ? d.b : d.a]; if (!r || seen.has(r.id) || d.secret || d.sill || d.door?.secretly) continue; seen.add(r.id); const s = { r, d, dir: d.axis === 'x' ? V(Math.sign(d.px - q.r.cx), 0, 0) : V(0, 0, Math.sign(d.pz - q.r.cz)), n: q.n + 1, t0: q.t0 + Math.hypot(d.px - from.x, d.pz - from.z) / (q.n === 1 ? 5 : 1.5) + (d.door && !d.door.open ? 1.4 : 0.2) }; Q.push(s); out.push(s); } }
     const S = out.map((q) => { const z = w.zones.get(q.r.id * 2), A = (q.r.x1 - q.r.x0) * (q.r.z1 - q.r.z0), full = q.n === 1 ? A < 170 : q.n === 2 && A < 70, h = [0, 0.075, 0.052, 0.038][q.n]; if (!z || z.flood || z.is === 'frozen' || z.is === 'secret') return null; const f = fan(w, q.r, q.d, q.dir, full ? 6 : 4, mats.flood), R1 = full && q.r.kind !== 'pool' ? f.far * 1.6 : Math.min(f.far * 1.6, [0, 9, 5.5, 3][q.n]); f.m.visible = false; f.m.zone = z; return { ...q, z, f, h, full: full && q.r.kind !== 'pool', R1, v: [0, 9, 2.2, 0.9][q.n], y: w.areas.find((a) => a.zone === z)?.y ?? 0 }; }).filter(Boolean); let t = 0; this.tide = S;
     w.anims.push((dt) => { t += dt; let busy = false; for (const s of S) { if (s.done) continue; busy = true; const k = t - s.t0; if (k < 0) continue; const R = s.R1 * (1 - Math.exp((-k * s.v) / s.R1)); s.f.m.visible = true; s.f.set(R, s.y + Math.min(s.h, 0.02 + (s.h - 0.02) * (R / s.R1)));
-      if (R > s.R1 * 0.97) { s.done = true; s.f.set(s.R1, s.y + s.h); s.f.m.geometry.computeBoundingSphere(); s.f.m.frustumCulled = true; if (s.full) { s.z.shallow = Math.max(s.z.shallow || 0, s.h); for (const h of w.hazards) if (h.type === 'fire' && h.zone === s.z) h.life = Math.min(h.life, 0.4); } else w.hazards.push({ type: 'puddle', x: s.f.O[0], y: s.y, z: s.f.O[1], r: s.R1 * 0.6, poly: [s.f.outline(s.R1)], zone: s.z, wide: true, run: true }); } } return !busy; });
+      if (R > s.R1 * 0.97) { s.done = true; s.f.set(s.R1, s.y + s.h); s.f.m.geometry.computeBoundingSphere(); s.f.m.frustumCulled = true; if (s.full) { s.z.shallow = Math.max(s.z.shallow || 0, s.h); for (const h of w.hazards) if (h.type === 'fire' && h.zone === s.z) h.life = Math.min(h.life, 0.4); } else { const l = s.f.outline(s.R1); wetPoly(w, 'flood', l, s.y); w.hazards.push({ type: 'puddle', x: s.f.O[0], y: s.y, z: s.f.O[1], r: s.R1 * 0.6, poly: [l], zone: s.z, wide: true, run: true }); } } } return !busy; });
   },
   // After it has drained the ceiling goes on raining, less and less.
   soddenTick(dt) {

@@ -1,4 +1,5 @@
 // Moving water: the current on a floor, what sprays out of a pipe, pools in doorways, still water, and what all of it does to your face.
+import { wetPoly } from './wet.js';
 import * as THREE from 'three';
 import { clamp, damp, dist2, rnd, Rng } from './util.js';
 import { mats } from './textures.js';
@@ -34,7 +35,7 @@ export function waterMats(mats, wet, glow) {
 export function current(w, pts, wd, body) {
   const P = [], S = [], D = [], I = [], n = pts.length, ph = pts[0].x * 3.1 + pts[0].z; let d = 0;
   pts.forEach((p, i) => { const q = pts[Math.min(n - 1, i + 1)], o = pts[Math.max(0, i - 1)], t = V(q.x - o.x, 0, q.z - o.z).normalize(), f = i / (n - 1), B = body(f, p); if (i) d += p.distanceTo(o); const k = wd * (1 + 0.24 * Math.sin(d * 1.3 + ph) + 0.12 * Math.sin(d * 3.1 + ph * 2)) * Math.min(1, 0.35 + (1 - f) * 7); for (let j = 0; j <= 6; j++) { const u = j / 3 - 1, r = k * (1 + 0.14 * Math.sin(d * 2.1 + (u > 0 ? 1 : 4))); P.push(p.x - t.z * u * r, p.y, p.z + t.x * u * r); S.push(d, u); D.push(t.x, t.z, r, B); if (i && j) { const c = i * 7 + j; I.push(c - 8, c - 1, c - 7, c - 7, c - 1, c); } } });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('fs', new THREE.Float32BufferAttribute(S, 2)); g.setAttribute('fd', new THREE.Float32BufferAttribute(D, 4)); g.setIndex(I); const m = new THREE.Mesh(g, mats.flow); m.renderOrder = 3; w.group.add(m); return m;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('fs', new THREE.Float32BufferAttribute(S, 2)); g.setAttribute('fd', new THREE.Float32BufferAttribute(D, 4)); g.setIndex(I); const m = new THREE.Mesh(g, mats.flow); m.renderOrder = 3; w.group.add(m); const e = (i, j) => { const c = (i * 7 + 3) * 3, q = (i * 7 + j) * 3; return [P[c] + (P[q] - P[c]) * 0.9, P[c + 2] + (P[q + 2] - P[c + 2]) * 0.9]; }; wetPoly(w, 'flow', [...pts.map((_, i) => e(i, 0)), ...pts.map((_, i) => e(n - 1 - i, 6))], pts[0].y); return m;
 }
 export const smooth = (l, k = 4) => { const c = new THREE.CatmullRomCurve3(l, false, 'centripetal'); return c.getPoints(Math.max(6, Math.round(c.getLength() * k))); };
 // Somewhere in room o the water can run to from A without falling off anything or passing under too much furniture.

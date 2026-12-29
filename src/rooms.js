@@ -7,6 +7,7 @@ import { H, CEIL, TOP, DOOR_W, wallPoint, wallLen, sideNormal } from './layout.j
 import { fern, vines, ivy, topOf } from './decor.js';
 import { spawnCritter } from './critters.js';
 import { clamp, dist2, rnd, pickr, Rng } from './util.js';
+import { Reach, wetPoly } from './wet.js';
 import { current, doorPools, runTo, smooth } from './water.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), DOWN = V(0, -1, 0);
@@ -28,7 +29,7 @@ export function themes(w) {
 }
 
 // A skin of liquid with a ragged edge, as real geometry so it can hug a corner or run through a door.
-function skin(w, zone, mat, pts, y) { const s = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], -p[1]))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, mats[mat]); m.position.y = y; m.renderOrder = 2; m.receiveShadow = true; m.zone = zone; w.group.add(m); return m; }
+function skin(w, zone, mat, pts, y) { const s = new THREE.Shape(pts.map((p) => new THREE.Vector2(p[0], -p[1]))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, mats[mat]); m.position.y = y; m.renderOrder = 2; m.receiveShadow = true; m.zone = zone; w.group.add(m); wetPoly(w, mat, pts, y); return m; }
 const ragged = (rng, fn, n = 90, j = 0.17) => { const p1 = rng.range(0, 6), p2 = rng.range(0, 6); const am = [2, 3, 5, 7, 11, 17].map((f) => [f, rng.range(0.3, 1.2) / Math.sqrt(f), rng.range(0, 6.28)]); return Array.from({ length: n }, (_, i) => fn(i / n, 1 + j * (am.reduce((s, [f, a, o]) => s + a * Math.sin((i / n) * 6.283 * f + o), 0) + Math.sin(p1 + p2) * 0.2))); };
 
 export const inPoly = (l, x, z) => { let on = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const [a, b] = l[i], [c, d] = l[j]; if (b > z !== d > z && x < ((c - a) * (z - b)) / (d - b) + a) on = !on; } return on; };
@@ -166,8 +167,8 @@ function toilet(bad, rng) {
 function mattress(rng, nest) { const g = new THREE.Group(), e = new THREE.BoxGeometry(0.9, 0.2, 1.86, 18, 4, 36), P = e.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), r = Math.max(0, Math.abs(x) - 0.4) + Math.max(0, Math.abs(z) - 0.88); let q = y; if (y > 0) q -= 0.028 * Math.exp(-((x * 3) ** 2) - (z * 1.1) ** 2) * 1.6 + 0.012 * (0.5 + 0.5 * Math.cos(x * 21)) * (0.5 + 0.5 * Math.cos(z * 21)) + r * 0.3; else q += r * 0.18; P.setXYZ(i, x * (1 - 0.03 * Math.cos(y * 14)), q + 0.1, z); } e.computeVertexNormals(); g.add(M(e, mats.ticking)); if (nest) for (const [x, z, ry] of [[0, 0.9315, 0], [0.4385, 0.35, Math.PI / 2], [-0.4385, -0.4, -Math.PI / 2]]) { const s = new THREE.Shape(); for (let i = 0; i <= 20; i++) { const a = (i / 20) * 6.283, k = 0.07 * (1 + 0.18 * Math.sin(a * 5 + x)); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * k * 1.4, Math.sin(a) * k); } const h = M(new THREE.ShapeGeometry(s), mats.pit, x, 0.085, z, 0, ry, 0); h.castShadow = false; g.add(h); for (let i = 0; i < 6; i++) g.add(M(new THREE.SphereGeometry(rng.range(0.012, 0.03), 6, 5), mats.white, x + Math.sin(ry) * 0.03 + rng.range(-0.08, 0.08), 0.02, z + Math.cos(ry) * 0.03 + rng.range(-0.08, 0.08))); } return g; }
 
 // Rings that spread from your legs.
-class Ripples { constructor(w) { const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.n = 72; this.t = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 2).fill(-99), 2); g.setAttribute('rt', this.t); this.im = new THREE.InstancedMesh(g, mats.ring, this.n); this.im.frustumCulled = false; this.im.renderOrder = 4; this.k = 0; for (let i = 0; i < this.n; i++) this.im.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); w.group.add(this.im); }
-  add(x, y, z, r) { const i = this.k++ % this.n; this.im.setMatrixAt(i, new THREE.Matrix4().makeScale(r * 2, 1, r * 2).setPosition(x, y + 0.004, z)); this.im.instanceMatrix.needsUpdate = true; this.t.setXY(i, U.uTime.value, rnd(6)); this.t.needsUpdate = true; } }
+class Ripples { constructor(w) { const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.n = 72; this.t = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 2).fill(-99), 2); g.setAttribute('rt', this.t); this.im = new THREE.InstancedMesh(g, mats.ring, this.n); this.im.frustumCulled = false; this.im.renderOrder = 4; this.k = 0; this.w = w; this.reach = new Reach(this.n); for (let i = 0; i < this.n; i++) this.im.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); w.group.add(this.im); }
+  add(x, y, z, r) { const i = this.k % this.n; if (!this.reach.set(i, this.w, x, y, z, r)) return; this.k++; this.im.setMatrixAt(i, new THREE.Matrix4().makeScale(r * 2, 1, r * 2).setPosition(x, y + 0.004, z)); this.im.instanceMatrix.needsUpdate = true; this.t.setXY(i, U.uTime.value, (i + 0.5) / this.n); this.t.needsUpdate = true; } }
 
 // Every frame, for the room you are in and the ones that leak into it.
 export function roomTick(w, g, dt) {

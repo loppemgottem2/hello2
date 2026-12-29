@@ -1,6 +1,7 @@
 // Accumulates static geometry per material and zone, then bakes light into it.
 import * as THREE from 'three';
 import { mats } from './textures.js';
+import { wetBlob } from './wet.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UVS = { concrete: 3, plaster: 4, plasterBlue: 4, dado: 3, brick: 2.4, tile: 2, smooth: 3, floorPlate: 1.6, plate: 1.6, wood: 1.6, grate: 1, rust: 1.6, pipe: 1.6, paint: 1.8, paintRed: 1.8, paintYellow: 1.8, shell: 1.6, shellOld: 1.6, pipeOld: 1.8, plasterOld: 4, floorOld: 2.4, plateOld: 1.6, peelBack: 4 };
@@ -142,6 +143,7 @@ export class Builder {
   }
   // Flat decal facing +n, `up` is the image's up direction.
   decal(mat, c, n, up, w, h) {
+    if (n.y > 0.9) wetBlob(this, mat, c, up, w, h);
     const u = V().crossVectors(up, n).normalize().multiplyScalar(w), v = up.clone().normalize().multiplyScalar(h);
     this.quad(mat, c.clone().addScaledVector(u, -0.5).addScaledVector(v, -0.5), u, v, 2, 2, true);
   }
