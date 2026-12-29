@@ -15,6 +15,7 @@ import { Hud, fmt } from './hud.js';
 import { Input } from './input.js';
 import { Guns, GUN } from './guns.js';
 import { MAKE, INV, SCRAPS } from './items.js';
+import { fresh } from './fresh.js';
 import { Worker } from './worker.js';
 import { Cull } from './cull.js';
 import { Perils, bigBug, swatBig } from './perils.js';
@@ -398,7 +399,8 @@ function showRecord() {
   const R = record(), row = (a, b) => { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; d.append(t, v); $('recs').append(d); }; $('recs').innerHTML = ''; row('Fastest win', R.win ? `${fmt(R.win.t)} on layout ${R.win.seed}` : 'None yet'); row('Fastest death', R.death ? `${fmt(R.death.t)}, ${R.death.cause}` : 'None yet'); row('Wins', R.wins); row('Deaths', R.deaths); const top = Object.entries(R.causes).sort((a, b) => b[1] - a[1])[0]; if (top) row('Killed most by', `${top[0]} (${top[1]})`);
   $('rares').innerHTML = ''; let n = 0; for (const [k, [a, b]] of Object.entries(RARE)) { const l = document.createElement('li'), t = document.createElement('b'), got = R.rare[k]; if (got) { n++; l.className = 'got'; } t.textContent = got ? a : 'Not found yet'; l.append(t, got ? `${b}${got > 1 ? ` (${got} times)` : ''}` : '?'); $('rares').append(l); } $('raren').textContent = `${n} of ${Object.keys(RARE).length}`;
 }
-function leave() { net.close(); mode = 'menu'; input.active = false; document.exitPointerLock?.(); audio.wake(); audio.stopLoops(); audio.setTension(0); if (g) { g.dispose(); g = null; } show('menu'); }
+function leave() { net.close(); mode = 'menu'; input.active = false; document.exitPointerLock?.(); audio.wake(); audio.stopLoops(); audio.setTension(0); if (g) { g.dispose(); g = null; } show('menu'); update(); }
+const update = () => fresh(() => !net.on && (mode === 'menu' || mode === 'end')); // a newer game, if there is one, but never in the middle of a round
 // Play with friends: open a game and read out the code, or type one in.
 net.game = () => g; net.onstart = (s) => begin(s); net.onagain = (s) => { if (g && (g.over || g.won || g.net.others.some((q) => !q.live))) round(s); }; net.onchange = () => { if (mode === 'pause') netUI(); };
 function netUI() { const o = $('mp'); if (o.contains(document.activeElement) && document.activeElement.id === 'code' && !net.on && !net.msg) return; o.textContent = ''; const add = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; o.append(e); return e; }; if (net.on) { if (net.host) { add('p', 'Tell your friends this code. They open Settings and type it in.'); add('div', net.code, 'code'); } else add('p', `You are in game ${net.code}`); add('p', `${net.others.length + 1} ${net.others.length ? 'players' : 'player'} in the building. You can hurt each other.`, 'dim'); add('button', net.host ? 'Close the shared game' : 'Leave the shared game', 'ghost').onclick = () => { net.close(); netUI(); }; return; } if (net.msg) add('p', net.msg, 'dim'); const b = add('button', 'Host this facility'); b.onclick = () => net.open(g.seed); const r = add('div', '', 'row'), i = document.createElement('input'), j = document.createElement('button'); i.id = 'code'; i.maxLength = 5; i.placeholder = 'Code'; i.autocomplete = 'off'; i.setAttribute('aria-label', 'Code from a friend'); j.textContent = 'Join'; j.onclick = () => net.join(i.value); i.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') j.click(); }; r.append(i, j); }
@@ -407,7 +409,7 @@ $('start').onclick = () => begin(newSeed()); $('again').onclick = $('wnew').oncl
 Object.assign(input.on, { hit: () => mode === 'play' && g.hit(), light: () => g.light(), stow: () => mode === 'play' && g.equip('flashlight'), throw: () => mode === 'play' && !g.s.dead && g.throwHeld(), reload: () => mode === 'play' && g.pl.armed && g.guns.reload(GUN[g.pl.armed].ammo), tap: (x, y) => mode === 'play' && g.tap(x, y), note: () => hud.closeNote(), slot: (i) => mode === 'play' && hud.tapItem(i), drop: () => mode === 'play' && !g.s.dead && g.dropHeld(), bag: () => mode === 'play' && g && hud.openBag(!hud.bagOpen), pause, resume, mute: () => $('mute').click(), cursor: (c) => { document.body.classList.toggle('cursor', c); if (!c && hud.bagOpen) hud.openBag(false); }, nolock: () => { document.body.classList.add('drag'); g?.s.log('Mouse capture is blocked here. Drag to look, click to hit.'); } });
 
 // Leaving the app on the loading or end screen: no sound from the background. (In play, leaving pauses.)
-document.addEventListener('visibilitychange', () => { if (document.hidden) audio.sleep(); else if (mode === 'loading' || mode === 'end') audio.wake(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) audio.sleep(); else { if (mode === 'loading' || mode === 'end') audio.wake(); update(); } });
 
 let last = performance.now(), slowF = 0, fast = 0;
 function frame(now) {
@@ -415,7 +417,7 @@ function frame(now) {
   // hold the frame rate by trading resolution
   if (mode === 'play' && !Q.has('lowres')) { if (raw > 0.024 && raw < 0.3) { slowF++; fast = 0; } else if (raw < 0.0175) { fast++; slowF = Math.max(0, slowF - 0.5); } if (slowF > 45 && scale > 0.5) { scale = Math.max(0.5, scale - 0.12); slowF = 0; resize(); } if (fast > 900 && scale < 1) { scale = Math.min(1, scale + 0.1); fast = 0; resize(); } }
 }
-requestAnimationFrame(frame); setGfx(gfx); show('menu'); window.__dbg = { get g() { return g; }, input, post, cam, renderer, begin, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { input.poll(dt); g.update(dt); } }, draw() { post.render(g.scene, cam); }, end, pause, THREE, get hud() { return hud; }, t: { tearWeb, killCritter, grab, critters, updateHazards, ILL, mount, trip } };
+requestAnimationFrame(frame); setGfx(gfx); show('menu'); update(); window.__dbg = { get g() { return g; }, input, post, cam, renderer, begin, step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { input.poll(dt); g.update(dt); } }, draw() { post.render(g.scene, cam); }, end, pause, THREE, get hud() { return hud; }, t: { tearWeb, killCritter, grab, critters, updateHazards, ILL, mount, trip } };
 // The older game lives beside this one as its own page.
 { const v = document.getElementById('ver'), l = document.getElementById('vers'); v.onclick = () => { l.hidden = !l.hidden; v.setAttribute('aria-expanded', !l.hidden); }; }
 for (const b of document.querySelectorAll('#vers button')) b.onclick = () => { const s = b.lastChild, w = s.textContent; s.textContent = 'loading'; setTimeout(() => (s.textContent = w), 4000); net.close(); location.href = 'versions/1.0.0.html'; };
