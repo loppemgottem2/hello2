@@ -242,7 +242,7 @@ class Body {
     // How much room is there in front of the hands? Pull them in before they reach a wall.
     { const o = p.eyePos, f = p.fwd, h0 = p.w.ray(o, f, 0.95), tip = cam(0.225, -0.2, -0.52).applyAxisAngle(V(0, 1, 0), p.yaw), l = tip.length(), h1 = p.w.ray(o, tip.divideScalar(l), l + 0.06), low = cam(0.1, -0.24, -0.4).applyAxisAngle(V(0, 1, 0), p.yaw), l2 = low.length(), h2 = p.w.ray(o, low.divideScalar(l2), l2 + 0.05); const need = Math.max(h0 ? 0.56 - h0.t : 0, h1 ? l + 0.06 - h1.t : 0, h2 ? l2 + 0.05 - h2.t : 0); this.pull = damp(this.pull, clamp(need, 0, 0.34), need > this.pull ? 26 : 8, dt); this.reach = h0 ? h0.t : 1; }
     if (this.act) { this.act.t += dt / this.act.dur; if (this.act.t >= 1) this.act = null; } if (p.armed && this.act?.type === 'hit') this.act = null;
-    const act = this.act, hold = p.torchHeld && !this.R.broken && !(this.main > 0 && (p.armed || p.carrying)), M = this.main;
+    const act = this.act, hold = p.torchHeld && !this.R.broken && !(this.main > 0 && (p.armed || p.carrying || p.holding)), M = this.main;
     this.torchOut = damp(this.torchOut, hold ? 1 : 0, 9, dt);
     for (const arm of [this.L, this.R]) {
       const s = arm.side, sh = cam(0, 0, 0).add(V(s * 0.19, -0.25 * k, 0.1)).add(cam(0, 0, 0.02)), o = s > 0 ? Math.PI : 0, sw = Math.sin(ph + o) * w;
@@ -253,7 +253,7 @@ class Body {
       if (s > 0 && this.torchOut > 0.03) { const y = lerp(-0.62, -0.235, this.torchOut), bx = Math.cos(ph) * 0.007 * w, by = Math.abs(Math.sin(ph)) * 0.01 * w; const u = this.pull; t = cam(0.265 + bx - u * 0.1, y - 0.015 + by - u * 0.22, -0.285 + u * 0.78); q = E(0.2 + u * 1.3, 0.62, -2.2); c = 0.72; sp = 26; }
       // a gun: one hand at the trigger, the torch in the other; with the torch put away that one holds the gun too
       if (p.armed && !p.carrying && (s === M || (this.torchOut < 0.3 && !arm.broken && !p.pressing && !swim && !p.onLad))) { if (s !== M) sh.add(cam(-s * 0.06, 0, -0.15)); const D = GUN[p.armed], u = this.pull, [x, y, z] = s === M ? D.grip : D.fore, a = u * 1.1; t = cam(D.pos[0] - M * x, D.pos[1] - u * 0.1 + y * Math.cos(a) - z * Math.sin(a), D.pos[2] + u * 0.35 + y * Math.sin(a) + z * Math.cos(a)); q = s !== M ? E(0.12 + a, s * 0.55, -s * 2.75) : D.len > 0.5 && p.armed !== 'bazooka' ? E(0.45 + a, -s * 0.05, -s * 1.75) : E(0.35 + a, s * 0.1, -s * 2.2); c = 0.62; sp = 26; }
-      if (s === M && p.carrying) { t = cam(s * 0.15, -0.235 + Math.sin(p.s.time * 1.7) * 0.004, -0.42); q = E(0.3, s * 0.35, -s * 2.8); c = 0.5; sp = 14; }
+      if (s === M && (p.carrying || (p.holding && !swim && !p.onLad))) { t = cam(s * 0.15, -0.235 + Math.sin(p.s.time * 1.7) * 0.004, -0.42); q = E(0.3, s * 0.35, -s * 2.8); c = 0.5; sp = 14; }
       if (act && (act.hand === s || (!act.hand && s === M) || act.type === 'cuff')) {
         const e = Math.sin(Math.min(1, act.t) * Math.PI);
         if (act.type === 'hit') { t = cam(s * lerp(0.26, 0.04, e), lerp(-0.3, -0.07, e), lerp(-0.2, -Math.min(0.56, Math.max(0.24, this.reach - 0.09)), e)); q = E(0.1, s * 0.1, -s * 0.45); c = 1; sp = 40; }
@@ -266,6 +266,6 @@ class Body {
       if (arm.broken) { const j = Math.sin(p.s.time * 2.1 + ph * 2) * (0.07 + 0.16 * w); t = V(s * 0.21, -0.29 * k + 0.012 * sw, -0.34); q = Q(-1.35 + j, s * 0.75, -s * 1.5 + j * 1.6); c = 0.16 + j * 0.3; sp = 9; if (!arm.lo.visible) t = V(s * 0.42, -0.72 * k, -0.12); }
       arm.solve(sh, t, q, c, dt, sp);
     }
-    const f = this.torch; f.visible = this.torchOut > 0.05; const hp = this.R.hand; f.position.copy(hp.position).add(V(0.002, -0.032, -0.062).applyQuaternion(hp.quaternion)); f.quaternion.copy(E(0.05 + this.pull * 1.5, 0.05, 0)); this.wrench.visible = !!this.hasWrench && act?.type === 'hit' && !p.armed;
+    const f = this.torch; f.visible = this.torchOut > 0.05; const hp = this.R.hand; f.position.copy(hp.position).add(V(0.002, -0.032, -0.062).applyQuaternion(hp.quaternion)); f.quaternion.copy(E(0.05 + this.pull * 1.5, 0.05, 0)); this.wrench.visible = !!this.hasWrench && act?.type === 'hit' && !p.armed && !p.holding;
   }
 }

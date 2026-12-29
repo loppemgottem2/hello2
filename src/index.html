@@ -28,10 +28,10 @@
   <div id="prompt" hidden><kbd id="pkey">E</kbd><span id="ptext"></span><i id="pring"></i></div>
   <div id="note" hidden><button id="notex" aria-label="Close note">X</button><p id="notet"></p></div>
   <div id="gear"><div id="torch"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h10v4l-3 4v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L7 6z"/></svg><span><i id="charge"></i></span></div><div id="ammo" hidden><canvas id="round" width="44" height="66" aria-hidden="true"></canvas><b id="rounds"></b></div></div>
-  <div id="inv"><div id="over"><div id="bagbox" hidden><p>Tap to use, hold to put down</p><div id="sack"></div></div><div id="worn"></div></div><div id="pockets"></div><button id="bagb" aria-label="Bag" aria-expanded="false" hidden><kbd>B</kbd><b id="bagn"></b></button></div>
+  <div id="inv"><div id="over"><div id="bagbox" hidden><p>Tap a thing, then tap a box to move it</p><div id="sack"></div></div><div id="worn"></div></div><div id="pockets"></div><button id="bagb" aria-label="Bag" aria-expanded="false" hidden><kbd>B</kbd><b id="bagn"></b></button></div>
   <div id="sleep" hidden><i></i><i></i><p>You fell asleep.</p></div>
   <div id="stick"><i id="nub"></i></div>
-  <div id="btns"><button id="bPause">Pause<small>(settings)</small></button><button id="bLight">Light</button><button id="bStow">Stow</button><button id="bCrouch">Crouch</button><button id="bRun">Run</button><button id="bPress">Press</button><button id="bJump">Jump</button><button id="bThrow">Throw</button><button id="bHit">Hit</button><button id="bUse">Use</button></div>
+  <div id="btns"><button id="bPause">Pause<small>(settings)</small></button><button id="bDrop">Drop</button><button id="bStow">Stow</button><button id="bCrouch">Crouch</button><button id="bRun">Run</button><button id="bPress">Press</button><button id="bJump">Jump</button><button id="bThrow">Throw</button><button id="bHit">Hit</button><button id="bUse">Use</button></div>
 </div>
 <section id="menu" class="screen">
   <h1>Rid the Thing</h1>
@@ -47,8 +47,8 @@
 <h3 id="keysh">Controls</h3>
   <dl class="keys">
     <div><dt>W A S D</dt><dd>Walk</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Shift</dt><dd>Run</dd></div><div><dt>Space</dt><dd>Jump, swim up, climb out</dd></div>
-    <div><dt>C</dt><dd>Crouch, dive</dd></div><div><dt>Z</dt><dd>Crawl</dd></div><div><dt>T</dt><dd>Reload</dd></div><div><dt>X</dt><dd>Close a note</dd></div><div><dt>E</dt><dd>Pick up, eat, drink, open, cuff</dd></div><div><dt>Left click</dt><dd>Hit</dd></div><div><dt>Hold right click or R</dt><dd>Press to test if it holds</dd></div>
-    <div><dt>F</dt><dd>Flashlight on or off</dd></div><div><dt>Hold left click</dt><dd>Clear your face</dd></div><div><dt>Q</dt><dd>Put flashlight away</dd></div><div><dt>G</dt><dd>Throw what you hold</dd></div><div><dt>1 to 9</dt><dd>Use an item (hold to put it down)</dd></div><div><dt>B</dt><dd>Open your bag</dd></div>
+    <div><dt>C</dt><dd>Crouch, dive</dd></div><div><dt>Z</dt><dd>Crawl</dd></div><div><dt>T</dt><dd>Reload</dd></div><div><dt>X</dt><dd>Close a note</dd></div><div><dt>E</dt><dd>Pick up, open, cuff, use what you hold</dd></div><div><dt>Left click</dt><dd>Hit</dd></div><div><dt>Hold right click or R</dt><dd>Press to test if it holds</dd></div>
+    <div><dt>F</dt><dd>Flashlight on or off</dd></div><div><dt>Hold left click</dt><dd>Clear your face</dd></div><div><dt>Q</dt><dd>Put flashlight away</dd></div><div><dt>G</dt><dd>Throw what you hold</dd></div><div><dt>V</dt><dd>Drop what you hold</dd></div><div><dt>1 to 9</dt><dd>Take an item in your hand</dd></div><div><dt>B</dt><dd>Open your bag</dd></div>
     <div><dt>Tab</dt><dd>Free the cursor to press the bars</dd></div><div><dt>Esc</dt><dd>Pause, notes, settings</dd></div>
   </dl>
   <p class="small" id="seedline"></p></section>

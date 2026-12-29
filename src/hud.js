@@ -6,7 +6,7 @@ import { clamp, lerp, damp, rnd, Rng } from './util.js';
 import { INV } from './items.js';
 import { Face } from './face.js';
 import { GUN, round } from './guns.js';
-import { pack, BAG, bagPic } from './bag.js';
+import { BAG, POCKET, bagPic, moveUnit, pack } from './bag.js';
 import { BodyMap } from './bodymap.js';
 
 const $ = (id) => document.getElementById(id);
@@ -154,14 +154,19 @@ export class Hud {
   prompt(t, k, prog) { const p = $('prompt'); p.hidden = !t; if (t) { put('ptext', 'textContent', t); put('pkey', 'textContent', k); const v = (prog || 0) * 100 + '%'; if (v !== this.prW) $('pring').style.width = this.prW = v; } $('dot').classList.toggle('on', !!t); }
   // Four squares of pocket, always on screen in a plain row, and nine more behind the bag's button. A thing takes as many squares as it is big.
   inv(o) {
-    this.own = o; const P = pack(o), w = o.on?.() || {}, worn = Object.keys(w).filter((k) => w[k] && o[k] > 0).map((k) => ({ k, n: 1, w: 1, worn: 1 })), all = [...P.pockets, ...P.bag, ...worn], cells = (n, w) => Array.from({ length: n }, (_, i) => { const e = document.createElement('i'); e.style.gridArea = `${((i / w) | 0) + 1}/${(i % w) + 1}`; return e; });
-    this.slots = all.map((q) => q.k); if (!o.bag) this.bagOpen = false;
-    const box = (q, i) => { const b = document.createElement('button'), c = $('inv'); if (i < P.pockets.length || q.worn) b.className = 'w' + q.w; else b.style.gridArea = `${q.r + 1}/${q.c + 1}/span ${q.h}/span ${q.w}`; if (i < 9) { const n = document.createElement('kbd'); n.textContent = i + 1; b.append(n); } const t = document.createElement('span'); t.textContent = INV[q.k].name + (q.worn ? ' (on)' : ''); if (t.textContent.length > 11 && q.w < 2) b.classList.add('long'); b.append(t); if (q.n > 1) { const e = document.createElement('em'); e.textContent = '×' + q.n; b.append(e); } b.title = q.worn ? 'Take it off' : `${INV[q.k].verb}. Hold to put it down.`; b.dataset.k = q.k;
-      let held = 0, tm = 0; const off = () => clearTimeout(tm); b.onpointerdown = (e) => { e.stopPropagation(); if (e.button) return; held = 0; off(); tm = setTimeout(() => { held = 1; this.onDrop(q.k); }, 480); }; b.onpointerup = b.onpointerleave = b.onpointercancel = off; b.oncontextmenu = (e) => e.preventDefault(); b.onclick = (e) => { e.stopPropagation(); if (!held) this.onUse(q.k); held = 0; b.blur(); }; return b; };
-    $('pockets').replaceChildren(...P.pockets.map((q, i) => box(q, i))); $('sack').replaceChildren(...cells(BAG * BAG, BAG), ...P.bag.map((q, i) => box(q, i + P.pockets.length)));
+    const to = (bag, r, c) => (e) => { e.stopPropagation(); this.moveTo(bag, r, c); }; this.own = o; const P = pack(o), w = o.on?.() || {}, worn = Object.keys(w).filter((k) => w[k] && o[k] > 0).map((k) => ({ k, n: 1, w: 1, worn: 1 })), all = [...P.pockets, ...P.bag, ...worn], cells = (n, w) => Array.from({ length: n }, (_, i) => { const e = document.createElement('i'); e.style.gridArea = `${((i / w) | 0) + 1}/${(i % w) + 1}`; e.onclick = to(true, (i / w) | 0, i % w); return e; });
+    this.slots = all.map((q) => q.k); this.units = all; const hk = this.held?.(), ids = P.pockets.concat(P.bag); if (!ids.some((q) => q.id === this.lit)) this.lit = null; const lit = this.lit ?? ids.find((q) => q.k === hk)?.id; if (!o.bag) this.bagOpen = false;
+    const box = (q, i) => { const b = document.createElement('button'), c = $('inv'); if (i < P.pockets.length || q.worn) b.className = 'w' + q.w; else b.style.gridArea = `${q.r + 1}/${q.c + 1}/span ${q.h}/span ${q.w}`; if (i < 9) { const n = document.createElement('kbd'); n.textContent = i + 1; b.append(n); } const t = document.createElement('span'); t.textContent = INV[q.k].name + (q.worn ? ' (on)' : ''); if (t.textContent.length > 11 && q.w < 2) b.classList.add('long'); b.append(t); if (q.n > 1) { const e = document.createElement('em'); e.textContent = '×' + q.n; b.append(e); } b.title = q.worn ? 'Take it off' : 'Take it in your hand'; b.dataset.k = q.k; if (!q.worn && q.id === lit) { b.classList.add('lit'); b.setAttribute('aria-pressed', 'true'); }
+      b.onpointerdown = (e) => e.stopPropagation(); b.oncontextmenu = (e) => e.preventDefault(); b.onclick = (e) => { e.stopPropagation(); this.tapItem(i); b.blur(); }; return b; };
+    // with the bag open you see the empty pockets too, to move things into
+    const row = P.pockets.map((q, i) => ({ c: q.c, e: box(q, i) })); if (this.bagOpen) for (let c = 0; c < POCKET; c++) if (!P.pockets.some((q) => c >= q.c && c < q.c + q.w)) { const e = document.createElement('i'); e.onclick = to(false, 0, c); row.push({ c, e }); } $('pockets').replaceChildren(...row.sort((a, b) => a.c - b.c).map((q) => q.e)); $('sack').replaceChildren(...cells(BAG * BAG, BAG), ...P.bag.map((q, i) => box(q, i + P.pockets.length)));
     $('worn').replaceChildren(...worn.map((q, i) => box(q, i + P.pockets.length + P.bag.length))); // what you wear takes no square, but you can still take it off
     $('bagb').hidden = !o.bag; const n = P.bag.reduce((a, q) => a + q.w * q.h, 0); $('bagn').textContent = `${n}/${BAG * BAG}`; $('bagbox').hidden = !this.bagOpen; $('bagb').setAttribute('aria-expanded', !!this.bagOpen);
   }
+  // One tap takes a thing in your hand, another puts it away. What you wear comes off.
+  tapItem(i) { const q = this.units?.[i]; if (!q) return; if (q.worn) { this.onUse(q.k); return; } const mine = this.held?.() === q.k; if (mine && this.lit && this.lit !== q.id) { this.lit = q.id; this.inv(this.own); return; } this.onTap(q.k); this.lit = mine ? null : q.id; this.inv(this.own); }
+  // Then a tap on an empty box moves it there, in the bag or in your pockets.
+  moveTo(bag, r, c) { const id = this.lit ?? this.units.find((q) => !q.worn && q.k === this.held?.())?.id; if (!id) { this.log('Tap a thing first, then the box'); return; } if (moveUnit(this.own, id, bag, r, c)) { this.lit = id; this.inv(this.own); } else this.log('It does not fit there'); }
   openBag(on) { if (!this.own?.bag) { this.log('You have no bag. Your pockets hold four squares.'); return; } if (this.bagOpen === on) return; this.bagOpen = on; this.inv(this.own); this.onBag?.(on); }
   note(t) { const n = $('note'), c = document.createElement('canvas'), h = Math.round(300 + t.length * 1.1); c.width = 640; c.height = h; drawPaper(c.getContext('2d'), 640, h, new Rng(t.length * 131 + t.charCodeAt(3))); n.style.backgroundImage = `url(${c.toDataURL()})`; $('notet').textContent = t; n.hidden = false; $('notex').onclick = (e) => { e.stopPropagation(); this.closeNote(); }; }
   closeNote() { $('note').hidden = true; }
