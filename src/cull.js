@@ -49,7 +49,7 @@ export class Cull {
     o.updateMatrixWorld(true); B.setFromObject(o); if (B.isEmpty()) return (u.cull = false); B.getCenter(P); const r = B.getSize(S).length() / 2; M.copy(o.matrixWorld).invert(); return (u.cull = { c: P.clone().applyMatrix4(M), r: r * (limbs ? 1.2 : 1) + (limbs ? 0.35 : 0.05), t: this.n + (limbs ? 40 + (o.id % 40) : 500 + (o.id % 300)) });
   }
   hide(cam) {
-    const torch = this.torch; this.n++; this.off.length = 0; this.eye = cam.getWorldPosition(this.e ??= V()); const m = torch && torch.intensity > 0 ? torch.getWorldPosition(T).distanceTo(this.eye) + 0.1 : 0.15; if (m > 1.5) return; // a shadow may fall into view from something just out of it
+    const torch = this.torch; this.n++; this.off.length = 0; this.eye = cam.getWorldPosition(this.e ??= V()); const m = torch && torch.intensity > 0 && !torch.userData.loose ? torch.getWorldPosition(T).distanceTo(this.eye) + 0.1 : 0.15; const loose = torch?.userData.loose; if (loose ? torch.shadow.needsUpdate : m > 1.5) return; // a shadow may fall into view from something just out of it
     this.vp.multiplyMatrices(cam.projectionMatrix, M.copy(cam.matrixWorld).invert()); this.holes(); if (!this.look(m)) return; const b = (this.b ??= [0, 0, 0, 0, 0, 0]);
     for (const l of [this.w.group.children, this.scene.children]) for (const o of l) {
       if (!o.visible || o === this.w.group) continue; const u = o.userData, x = u.box; let show;
