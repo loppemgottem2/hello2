@@ -6,7 +6,7 @@ import { clamp, damp, rnd } from './util.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // How heavy a thing is for its size, water being 1. Below that it floats.
 const HEAVY = {
-  gauze: 0.4, bandage: 0.5, painkillers: 0.55, antibiotics: 0.55, iodine: 0.7, splint: 0.65, fakeleg: 0.75, burger: 0.75, mouldburger: 0.7, fakearm: 0.78, mask: 0.8, tape: 0.8, water: 0.8, flashlight: 0.7, // cloth, wood, plastic, bread, rubber
+  gauze: 0.4, bandage: 0.5, painkillers: 0.55, antibiotics: 0.55, iodine: 0.7, splint: 0.65, fakeleg: 0.75, burger: 0.75, mouldburger: 0.7, fakearm: 0.78, mask: 0.8, tape: 0.8, bag: 0.6, respirator: 0.75, water: 0.8, flashlight: 0.7, // cloth, wood, plastic, bread, rubber
   can: 1.12, antidote: 1.25, flask: 1.35, vest: 1.6, shell: 1.9, rocket: 2.4, battery: 2.7, bazooka: 3, // full tins, glass, plastic with metal in it
   ammo9: 4.5, ammo5: 4.5, grenade: 4.2, guard: 5, rifle: 5, shotgun: 5, pistol: 5.6, sheet: 7.8, handcuffs: 7.8, wrench: 7.8, crowbar: 7.8, key: 8.4, vase: 10, // metal
 };

@@ -16,13 +16,15 @@ const STACK = { ammo9: 16, ammo5: 10, shell: 6 }; // loose rounds share a square
 export const size = (k) => OF[k] || 'small';
 const PULL = { small: 0.004, medium: 0.03, large: 0.11 }; // how much of your speed one of them costs
 
+export const wears = (o) => !!o.bag && !o.bagOff; // only a bag on your back holds things
+
 // Lays everything out in squares. `left` is what did not fit. What you moved yourself stays where you put it (`o.at`).
 const shapes = (k, bag) => { const n = SQUARES[size(k)]; return !bag ? [[n, 1]] : n === 4 ? [[2, 2]] : n === 2 ? [[2, 1], [1, 2]] : [[1, 1]]; };
 export function pack(o, free) {
   const units = { large: [], medium: [], small: [] }, on = o.on?.() || {}, pins = free ? {} : o.at || {};
-  for (const k of Object.keys(o)) if (INV[k]) { let n = o[k] - (on[k] ? 1 : 0), i = 0; const s = STACK[k] || 1; while (n > 0) { units[size(k)].push({ k, n: Math.min(s, n), id: `${k}#${i++}` }); n -= s; } } // what you wear is not in a pocket
+  for (const k of Object.keys(o)) if (INV[k] && k !== 'bag') { let n = o[k] - (on[k] ? 1 : 0), i = 0; const s = STACK[k] || 1; while (n > 0) { units[size(k)].push({ k, n: Math.min(s, n), id: `${k}#${i++}` }); n -= s; } } // what you wear is not in a pocket, and the bag itself hangs from your shoulder
   const grid = (w, h) => { const g = Array(w * h).fill(0), out = [], set = (u, W, H, r, c) => { if (r < 0 || c < 0 || r + H > h || c + W > w) return false; for (let i = 0; i < W * H; i++) if (g[(r + ((i / W) | 0)) * w + c + (i % W)]) return false; for (let i = 0; i < W * H; i++) g[(r + ((i / W) | 0)) * w + c + (i % W)] = 1; out.push({ ...u, c, r, w: W, h: H }); return true; }; return { out, set, put(u, W, H) { for (let r = 0; r + H <= h; r++) for (let c = 0; c + W <= w; c++) if (set(u, W, H, r, c)) return true; return false; }, at(u) { for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (!g[r * w + c]) { if (c + 1 < w && !g[r * w + c + 1]) return this.put(u, 2, 1); if (r + 1 < h && !g[(r + 1) * w + c]) return this.put(u, 1, 2); } return false; } }; };
-  const pk = grid(POCKET, 1), bg = o.bag ? grid(BAG, BAG) : null, left = [];
+  const pk = grid(POCKET, 1), bg = wears(o) ? grid(BAG, BAG) : null, left = [];
   for (const z in units) units[z] = units[z].filter((u) => { const q = pins[u.id]; return !q || !(q.bag ? bg : pk)?.set(u, q.w, q.h, q.r, q.c); });
   for (const u of units.large) if (!bg?.put(u, 2, 2) && !pk.put(u, 4, 1)) left.push(u);
   for (const u of units.medium) if (!bg?.at(u) && !pk.put(u, 2, 1)) left.push(u);
@@ -32,7 +34,7 @@ export function pack(o, free) {
 }
 // Moves one thing to the square you tapped. Everything else stays where it is.
 export function moveUnit(o, id, bag, r, c) {
-  const P = pack(o), all = [...P.pockets.map((q) => ({ ...q, bag: false })), ...P.bag.map((q) => ({ ...q, bag: true }))], u = all.find((q) => q.id === id); if (!u || (bag && !o.bag)) return false; const W = bag ? BAG : POCKET, H = bag ? BAG : 1, rest = all.filter((q) => q !== u && q.bag === bag);
+  const P = pack(o), all = [...P.pockets.map((q) => ({ ...q, bag: false })), ...P.bag.map((q) => ({ ...q, bag: true }))], u = all.find((q) => q.id === id); if (!u || (bag && !wears(o))) return false; const W = bag ? BAG : POCKET, H = bag ? BAG : 1, rest = all.filter((q) => q !== u && q.bag === bag);
   for (const [w, h] of shapes(u.k, bag)) for (let y = r; y > r - h; y--) for (let x = c; x > c - w; x--) { if (x < 0 || y < 0 || x + w > W || y + h > H || rest.some((q) => q.c < x + w && x < q.c + q.w && q.r < y + h && y < q.r + q.h)) continue; o.at = {}; for (const q of all) o.at[q.id] = q === u ? { bag, r: y, c: x, w, h } : { bag: q.bag, r: q.r, c: q.c, w: q.w, h: q.h }; return true; }
   return false;
 }
@@ -65,9 +67,17 @@ const LIT = new THREE.MeshBasicMaterial({ color: 0xffffff }), IDLE = new Set(['s
 export const Carrying = {
   // Is there nowhere to put this? Then say so instead of picking it up.
   noRoom(o) { const k = o.item; if (o.kind !== 'item') return ''; if (k === 'bag') return this.items.bag ? 'You already have a bag' : ''; if (!INV[k] || fits(this.items, k, o.mesh?.n || o.n || 1)) return ''; const n = SQUARES[size(k)]; return `No room for the ${INV[k].name.toLowerCase()} (takes ${n} square${n > 1 ? 's' : ''})`; },
-  wearBag() { this.items.bag = 1; this.pl.body.back ??= onBack(this.pl.body.torso); this.a.burst({ f: 700, dur: 0.35, vol: 0.18, wet: 0 }); this.hud.inv(this.items); this.s.log('You put the bag on. It holds nine squares.', 'good'); },
+// Things you wear: the use button puts on what is in your hand, and takes it off again.
+  putOn(k) {
+    const s = this.s, I = this.items, was = !!I.on()[k], on = !was, name = INV[k].name; if (this.inLocker && k === 'bag') return;
+    if (k === 'bag') { if (was) { const n = pack({ ...I, bagOff: true }).left.length; if (n && !globalThis.__roomy) { s.log(`Bag still on: ${n} thing${n > 1 ? 's' : ''} in it will not fit your pockets`, 'bad'); this.a.click(); return; } } I.bagOff = was; if (on) this.pl.body.back ??= onBack(this.pl.body.torso); if (this.pl.body.back) this.pl.body.back.visible = on; this.a.burst({ f: 700, dur: 0.35, vol: 0.18, wet: 0 }); }
+    if (k === 'respirator') { s.respirator = on; this.a.burst({ f: 500, dur: 0.25, vol: 0.12, wet: 0 }); }
+    if (k === 'mask') { this.maskOn = s.fullMask = on; this.a.burst({ f: 500, dur: 0.25, vol: 0.12, wet: 0 }); }
+    if (k === 'vest') { this.vestOn = on; this.vestHp ??= 170; this.pl.body.wear(on); this.a.burst({ f: 900, dur: 0.3, vol: 0.14, wet: 0 }); }
+    s.log(on ? `${name} on. ${{ bag: 'It holds nine squares.', respirator: 'Bad air hurts less now.', mask: 'The air turns to rubber and clean metal.', vest: 'It is heavy, and it might stop a bullet.' }[k]}` : `${name} off`, on ? 'good' : ''); if (was) this.tookOff(k); this.handCheck(); this.hud.inv(I);
+  },
   // What you carry slows you down and wears you out.
-  heft(dt) { this.handCheck(); this.heftT = (this.heftT || 0) - dt; if (this.heftT > 0) return; this.heftT = 0.25; let w = 0; for (const k in this.items) if (INV[k]) w += PULL[size(k)] * Math.ceil(this.items[k] / (STACK[k] || 1)); this.load = Math.min(0.4, w); this.pl.haul = 1 - this.load; },
+  heft(dt) { this.handCheck(); this.heftT = (this.heftT || 0) - dt; if (this.heftT > 0) return; this.heftT = 0.25; let w = 0; for (const k in this.items) if (INV[k] && k !== 'bag') w += PULL[size(k)] * Math.ceil(this.items[k] / (STACK[k] || 1)); this.load = Math.min(0.4, w); this.pl.haul = 1 - this.load; },
   // Water: no gun in your hands while you swim, and it may not fire until it has dried.
   gunsInWater(dt) { const G = this.guns; if (this.pl.swim) { G.wet = 1; if (G.cur) { const k = G.cur; G.hold(k, true); this.hud.inv(this.items); this.s.log(`You put the ${GUN[k].name} away to swim`); } } else G.wet = Math.max(0, (G.wet || 0) - dt / 45); },
   // Picked up, it goes in a pocket. If it was burning, it still burns when you take it in your hand.
@@ -83,11 +93,17 @@ export const Carrying = {
     if (k === 'flashlight') { pl.torchHeld = !pl.torchHeld; this.torchOn = pl.torchHeld && !!this.pocketLit; this.pocketLit = false; this.a.pick(); this.hud.inv(I); return; } // out only when you take it out, and dark until you switch it on
     if (GUN[k]) { this.unhand(); G.hold(k); this.hud.inv(I); return; }
     if (this.handK === k) { this.unhand(); this.a.pick(); return; }
+    if (I.on()[k] && I[k] < 2) { if (this.carry) this.letGo(0.4); this.unhand(); if (G.cur) G.hold(G.cur, true); this.handK = k; this.a.pick(); this.hud.inv(I); return; } // you have it on: picked out, so that the use button can take it off
     if (this.carry) this.letGo(0.4); this.unhand(); if (G.cur) G.hold(G.cur, true); this.handK = k; const n = STACK[k] ? Math.min(8, ((I[k] - 1) % STACK[k]) + 1) : 0, last = (a) => a?.[a.length - 1], f = k === 'flask' && last(this.chems), R = new Rng(7), kn = SCRAPS.indexOf(last(this.scraps)), c = f ? MAKE.flask(R, f[0], f[1]) : k === 'scrap' && kn >= 0 ? scrapOf(kn) : MAKE[k](n || R);
     const tool = k === 'wrench' || k === 'crowbar'; c.rotation.set(0, tool ? 1.05 : 0, 0); c.position.set(0, 0, 0); const b = new THREE.Box3().setFromObject(c), z = b.getSize(V()), t = Math.min(1, (tool ? 0.4 : 0.26) / Math.max(z.x, z.y, z.z)), m = b.getCenter(V()), g = new THREE.Group(); c.position.set(-m.x, -b.min.y, -m.z); g.add(c); g.scale.setScalar(t); g.rotation.set(0, 0, Math.PI); g.position.set(0, -0.03, -0.06); this.handM = nearify(g); pl.body.arm(pl.body.main).hand.add(g); pl.holding = true; pl.body.play('grab', 0.35); this.a.pick(); this.hud.inv(I);
   },
   // Every frame: used up, broken hands, or the other hand is the good one now.
-  handCheck() { const k = this.handK; if (!k) return; const worn = this.items.on?.()[k] ? 1 : 0; if (!((this.items[k] || 0) > worn) || this.noHands) { this.unhand(); return; } const h = this.pl.body.arm(this.pl.body.main).hand; if (this.handM && this.handM.parent !== h) h.add(this.handM); },
+handCheck() {
+    const k = this.handK; if (!k) return; if (!this.items[k] || this.noHands) { this.unhand(); return; }
+    if (this.items.on?.()[k] && this.items[k] < 2) { if (this.handM) { this.handM.removeFromParent(); this.handM = null; this.pl.holding = false; } return; } // it went from your hand onto you
+    if (!this.handM) { this.handK = null; this.equip(k); return; } // and came back off
+    const h = this.pl.body.arm(this.pl.body.main).hand; if (this.handM.parent !== h) h.add(this.handM);
+  },
   // The use button with nothing in front of you: use what is in your hand, or else switch the flashlight.
   useHand() { const k = this.inHands(); if (this.pl.tumble > 0) return; if (k && !GUN[k] && !IDLE.has(k)) this.useItem(k); else if (this.pl.torchHeld && this.items.flashlight) this.light(); else if (k) this.useItem(k); },
   light() { if (!this.items.flashlight) { this.s.log('You have no flashlight'); return; } if (!this.pl.torchHeld) { this.s.log('Take the flashlight in your hand first'); return; } if (this.battery <= 0 && this.swapLight()) return; this.torchOn = !this.torchOn; this.a.click(); if (this.battery <= 0) this.s.log(this.items.battery ? 'Dead. Load fresh batteries.' : 'Dead. You need batteries.'); },
@@ -102,7 +118,7 @@ export const Carrying = {
   throwHeld() { const k = this.carry ? null : this.inHands() || (this.pl.torchHeld && this.items.flashlight ? 'flashlight' : null); if (!k || k === 'scrap' || k === 'flask') { this.toss(k); return; } if (this.pl.tumble > 0) return; if (k === 'grenade') { if (!this.inLocker && !this.noHands) this.throwGrenade(); return; } this.dropItem(k, 'throw'); },
   // Puts one down in front of you, lets it fall or throws it, for anybody to pick up.
   dropItem(k, how) {
-    const I = this.items, pl = this.pl, on = I.on?.()[k]; if (!INV[k] || !I[k] || this.s.dead || this.inLocker) return; if (pl.onLad || pl.pull) { this.s.log('Not while you climb'); return; } if (pl.swim) how ||= 'drop'; if (this.noHands) { this.s.log('Your fingers will not close', 'bad'); return; } if (on && I[k] < 2) { this.s.log('Take it off first'); return; }
+    const I = this.items, pl = this.pl, on = I.on?.()[k]; if (!INV[k] || !I[k] || this.s.dead || this.inLocker) return; if (pl.onLad || pl.pull) { this.s.log('Not while you climb'); return; } if (pl.swim) how ||= 'drop'; if (this.noHands) { this.s.log('Your fingers will not close', 'bad'); return; } if (on && I[k] < 2) { this.s.log(`Take the ${INV[k].name.toLowerCase()} off first`); return; }
     if (!MAKE[k]) return; const n = STACK[k] ? Math.min(I[k], ((I[k] - 1) % STACK[k]) + 1) : 1, last = I[k] <= n; let x; if (GUN[k] && last) { x = this.guns.mag[k]; this.guns.mag[k] = 0; if (this.guns.cur === k) this.guns.hold(k, true); } else if (GUN[k]) x = 0;
     if (k === 'flashlight') { if (last || (how && pl.torchHeld)) { x = [this.battery, this.torchOn && pl.torchHeld && this.battery > 0 ? 1 : 0]; this.battery = last ? 0 : this.spares?.pop() ?? 50; pl.torchHeld = this.torchOn = this.pocketLit = false; } else x = [this.spares?.pop() ?? 50, 0]; } if (k === 'flask') x = this.chems?.pop(); if (k === 'scrap') x = this.scraps?.pop(); I[k] -= n; if (k === 'wrench' && !I[k]) { pl.body.hasWrench = false; pl.body.wrench.clear(); }
     this.handCheck(); this.hud.inv(I); if (how) { const c = STACK[k] ? Math.min(n, 8) : 0; pl.body.play(how === 'throw' ? 'hit' : 'grab', 0.35); this.lob(MAKE[k](c || this.w.crng), k, { n, x, c, soft: how === 'drop' }); return; }
